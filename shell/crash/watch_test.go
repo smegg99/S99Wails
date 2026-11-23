@@ -63,6 +63,11 @@ func TestMain(m *testing.M) {
 		case "bye":
 			Done()
 			os.Exit(0)
+		case "up-bye":
+			// Like windows.QuitOnSignal's fallback exit: up, no quit line, Done, then code 1.
+			send(lineUp, "")
+			Done()
+			os.Exit(1)
 		case "hang":
 			send(lineUp, "")
 			send(lineBeat, sourceNative)
@@ -200,6 +205,14 @@ func TestWatcherStopsAQuitThatNeverEndsAndShowsItsStacks(t *testing.T) {
 func TestWatcherStaysQuietAfterACleanExit(t *testing.T) {
 	steps := watchRole(t, "bye", func(*exec.Cmd) {})
 	if len(steps) != 2 || steps[0] != "quit" {
+		t.Fatalf("steps = %q, want quit then exit", steps)
+	}
+}
+
+// Done is enough on its own: a running app that never started to quit and exits with code 1 is not reported.
+func TestWatcherStaysQuietAfterDoneOfARunningApp(t *testing.T) {
+	steps := watchRole(t, "up-bye", func(*exec.Cmd) {})
+	if len(steps) != 2 || steps[0] != "quit" || steps[1] != "exit" {
 		t.Fatalf("steps = %q, want quit then exit", steps)
 	}
 }

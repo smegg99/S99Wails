@@ -138,6 +138,7 @@ the watcher stopped reading. The watcher keeps the last 1000 log lines from
 | The pipe ends with | The watcher shows |
 | --- | --- |
 | `Done` | nothing |
+| `windows.QuitOnSignal`'s exit after a second signal or when its grace runs out | nothing |
 | no `Beat` yet, as when a second instance hands over to the first | nothing |
 | a crash trace, or a panic Wails recovered through `PanicHandler` | `crash`, with the trace |
 | a quit Wails started, as when a closer runs out of time or the user kills a slow quit | nothing |
