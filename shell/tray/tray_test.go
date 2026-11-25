@@ -3,7 +3,9 @@
 package tray
 
 import (
+	"errors"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -108,23 +110,115 @@ func TestCloseIsIdempotentAndClosesTheTray(t *testing.T) {
 }
 
 func TestMenuAndTooltipAreRebuilt(t *testing.T) {
+	var mu sync.Mutex
 	label := "Show"
+	get := func() string { mu.Lock(); defer mu.Unlock(); return label }
 	tray := &fakeTray{}
-	m := start(tray, Options{Tooltip: func() string { return label + " tip" }})
+	m := start(tray, Options{Tooltip: func() string { return get() + " tip" }})
 	defer m.Close()
 
-	m.SetMenu(func() []Item { return []Item{{Label: label}, {Separator: true}} })
+	m.SetMenu(func() []Item { return []Item{{Label: get()}, {Separator: true}} })
+	mu.Lock()
 	label = "Pokaz"
+	mu.Unlock()
 	m.RebuildMenu()
 
+	eventually(t, "menu and tooltip not rebuilt", func() bool {
+		tray.mu.Lock()
+		defer tray.mu.Unlock()
+		return len(tray.items) == 2 && tray.items[0].Label == "Pokaz" && tray.items[1].Separator && tray.tooltip == "Pokaz tip"
+	})
+}
+
+func TestStartPushesTheTooltip(t *testing.T) {
+	tray := &fakeTray{}
+	m := start(tray, Options{Tooltip: func() string { return "tip" }})
+	defer m.Close()
+	eventually(t, "tooltip not applied", func() bool {
+		tray.mu.Lock()
+		defer tray.mu.Unlock()
+		return tray.tooltip == "tip"
+	})
+}
+
+// stuckMenuTray blocks setMenu until release closes, as an InvokeSync does once the main loop stopped.
+type stuckMenuTray struct {
+	fakeTray
+	release chan struct{}
+	entered chan struct{}
+}
+
+func (s *stuckMenuTray) setMenu(items []Item) {
+	select {
+	case s.entered <- struct{}{}:
+	default:
+	}
+	<-s.release
+	s.fakeTray.setMenu(items)
+}
+
+func returnsQuickly(t *testing.T, what string, f func()) {
+	t.Helper()
+	done := make(chan struct{})
+	go func() { f(); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(200 * time.Millisecond):
+		t.Fatalf("%s waited on the backend", what)
+	}
+}
+
+func TestMenuRequestsNeverWaitOnTheBackend(t *testing.T) {
+	tray := &stuckMenuTray{release: make(chan struct{}), entered: make(chan struct{}, 1)}
+	m := start(tray, Options{})
+	defer m.Close()
+
+	returnsQuickly(t, "SetMenu", func() { m.SetMenu(func() []Item { return []Item{{Label: "one"}} }) })
+	<-tray.entered // the loop is now stuck inside setMenu
+	returnsQuickly(t, "second SetMenu", func() { m.SetMenu(func() []Item { return []Item{{Label: "two"}} }) })
+	returnsQuickly(t, "RebuildMenu", m.RebuildMenu)
+
+	close(tray.release)
+	eventually(t, "latest menu not applied", func() bool {
+		tray.mu.Lock()
+		defer tray.mu.Unlock()
+		return len(tray.items) == 1 && tray.items[0].Label == "two"
+	})
+}
+
+func TestMenuRequestAfterCloseNeverReachesTheBackend(t *testing.T) {
+	tray := &fakeTray{}
+	m := start(tray, Options{})
+	m.Close()
+	built := false
+	m.SetMenu(func() []Item { built = true; return []Item{{Label: "late"}} })
+	m.RebuildMenu()
+	time.Sleep(20 * time.Millisecond)
 	tray.mu.Lock()
 	defer tray.mu.Unlock()
-	if len(tray.items) != 2 || tray.items[0].Label != "Pokaz" || !tray.items[1].Separator {
-		t.Fatalf("menu = %+v", tray.items)
+	if built || tray.items != nil {
+		t.Fatalf("menu pushed after Close: built=%v items=%+v", built, tray.items)
 	}
-	if tray.tooltip != "Pokaz tip" {
-		t.Fatalf("tooltip = %q", tray.tooltip)
+}
+
+func TestMenuBuilderPanicIsReported(t *testing.T) {
+	errs := make(chan error, 1)
+	tray := &fakeTray{}
+	m := start(tray, Options{OnError: func(err error) { errs <- err }})
+	defer m.Close()
+	m.SetMenu(func() []Item { panic("boom") })
+	select {
+	case err := <-errs:
+		t.Log(err)
+	case <-time.After(time.Second):
+		t.Fatal("panic not reported")
 	}
+	m.SetMenu(func() []Item { return []Item{{Label: "ok"}} })
+	eventually(t, "loop died after a panic", func() bool {
+		tray.mu.Lock()
+		defer tray.mu.Unlock()
+		return len(tray.items) == 1
+	})
 }
 
 // stuckTray blocks setIcon until release closes, as an InvokeSync does once the main loop stopped.
@@ -197,4 +291,45 @@ func TestARecoveredPanicWithNoHandlerPanicsAgain(t *testing.T) {
 		}
 	}()
 	Options{}.reportPanic("boom")
+}
+
+// OnError that rebuilds the menu, as USAGE.md allows, must not turn a failing icon into a hot loop.
+func TestFailingIconWithRebuildingOnErrorDoesNotLoop(t *testing.T) {
+	var errs atomic.Int32
+	var m *Manager
+	ready := make(chan struct{})
+	tray := &fakeTray{}
+	m = start(tray, Options{
+		Icons: IconsFunc(func(bool) ([]byte, error) { return nil, errors.New("icon") }),
+		OnError: func(error) {
+			errs.Add(1)
+			<-ready
+			m.RebuildMenu()
+		},
+	})
+	defer m.Close()
+	close(ready)
+	m.SetMenu(func() []Item { return []Item{{Label: "x"}} })
+	time.Sleep(100 * time.Millisecond)
+	if n := errs.Load(); n > 2 {
+		t.Fatalf("OnError ran %d times", n)
+	}
+}
+
+func TestPanickingBuilderWithRebuildingOnErrorDoesNotLoop(t *testing.T) {
+	var errs atomic.Int32
+	var m *Manager
+	ready := make(chan struct{})
+	m = start(&fakeTray{}, Options{OnError: func(error) {
+		errs.Add(1)
+		<-ready
+		m.RebuildMenu()
+	}})
+	defer m.Close()
+	close(ready)
+	m.SetMenu(func() []Item { panic("boom") })
+	time.Sleep(100 * time.Millisecond)
+	if n := errs.Load(); n != 1 {
+		t.Fatalf("OnError ran %d times", n)
+	}
 }

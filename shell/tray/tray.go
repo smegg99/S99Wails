@@ -45,7 +45,7 @@ type Options struct {
 	Icons Icons
 	// TemplateIcon asks macOS to tint black-and-transparent bitmap artwork.
 	TemplateIcon bool
-	// Tooltip is re-applied on every RebuildMenu, so locale changes pick it up.
+	// Tooltip is re-applied on every menu push (start, SetMenu, RebuildMenu), so locale changes pick it up; it runs on the manager's goroutine, so it must be safe for concurrent use.
 	Tooltip func() string
 	// OnClick runs on a primary click; the secondary click opens the menu.
 	OnClick func()
@@ -87,7 +87,7 @@ type themedBackend interface {
 	setThemedIcon(themePath, name string)
 }
 
-// Manager drives the tray icon, tooltip and menu; safe for concurrent use, with icon updates coalesced by applyLoop.
+// Manager drives the tray icon, tooltip and menu; safe for concurrent use, with every backend push made by applyLoop.
 type Manager struct {
 	tray backend
 	opts Options
@@ -97,8 +97,10 @@ type Manager struct {
 	dark      bool
 	closed    bool
 	buildMenu func() []Item
-	lastIcon  []byte
-	themeDir  string
+	// iconWanted and menuWanted tell applyLoop what its next wake must push; a menu request never re-runs the icon code.
+	iconWanted, menuWanted bool
+	lastIcon               []byte
+	themeDir               string
 
 	pendingApply chan struct{}
 	// stopped closes once applyLoop has closed the tray and removed the theme directory.
@@ -124,8 +126,7 @@ func start(tray backend, opts Options) *Manager {
 		stopped:      make(chan struct{}),
 	}
 	go m.applyLoop()
-	m.requestApply()
-	m.applyTooltip()
+	m.requestPush(true, true)
 	return m
 }
 
@@ -149,23 +150,17 @@ func (m *Manager) Close() {
 	}
 }
 
-// SetMenu stores and applies the menu builder; RebuildMenu re-runs it after a locale change.
+// SetMenu stores the menu builder and queues a menu push; it returns at once. RebuildMenu re-runs it after a locale change. The builder runs on the manager's goroutine, so it must be safe for concurrent use.
 func (m *Manager) SetMenu(build func() []Item) {
 	m.mu.Lock()
 	m.buildMenu = build
 	m.mu.Unlock()
-	m.RebuildMenu()
+	m.requestPush(false, true)
 }
 
-// RebuildMenu re-runs the stored menu builder and swaps the tray menu.
+// RebuildMenu queues a re-run of the stored menu builder and the tooltip; it returns at once.
 func (m *Manager) RebuildMenu() {
-	m.mu.Lock()
-	build := m.buildMenu
-	m.mu.Unlock()
-	if build != nil {
-		m.tray.setMenu(build())
-	}
-	m.applyTooltip()
+	m.requestPush(false, true)
 }
 
 // SetIcons swaps the icon set, for example from a traygen ForStatus adapter.
@@ -175,12 +170,6 @@ func (m *Manager) SetIcons(icons Icons) {
 	m.lastIcon = nil
 	m.mu.Unlock()
 	m.requestApply()
-}
-
-func (m *Manager) applyTooltip() {
-	if m.opts.Tooltip != nil {
-		m.tray.setTooltip(m.opts.Tooltip())
-	}
 }
 
 func (m *Manager) UpdateTheme(dark bool) {
@@ -218,20 +207,26 @@ func (m *Manager) RegisterEvents(app *application.App) {
 	}
 }
 
-// requestApply coalesces rapid calls into at most one extra refresh.
-func (m *Manager) requestApply() {
+// requestApply queues an icon refresh.
+func (m *Manager) requestApply() { m.requestPush(true, false) }
+
+// requestPush wakes applyLoop for the icon, the menu or both; rapid calls coalesce into at most one extra wake.
+// Nothing here calls the backend: Wails' tray on Windows and macOS waits on the main thread, and callers include goroutines Wails' shutdown waits for on that thread.
+func (m *Manager) requestPush(icon, menu bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.closed {
 		return
 	}
+	m.iconWanted = m.iconWanted || icon
+	m.menuWanted = m.menuWanted || menu
 	select {
 	case m.pendingApply <- struct{}{}:
 	default:
 	}
 }
 
-// applyLoop owns all icon updates.
+// applyLoop owns every push to the backend: icon, menu and tooltip.
 func (m *Manager) applyLoop() {
 	defer close(m.stopped)
 	defer func() {
@@ -246,10 +241,48 @@ func (m *Manager) applyLoop() {
 
 	for range m.pendingApply {
 		// A request buffered before Close would call into a main loop that may have stopped.
-		if m.isClosed() {
+		icon, menu, closed := m.takeWork()
+		if closed {
 			continue
 		}
-		m.apply()
+		if icon {
+			m.apply()
+		}
+		if menu {
+			m.applyMenu()
+		}
+	}
+}
+
+// takeWork returns and clears the requested pushes; after Close it reports closed and drops them.
+func (m *Manager) takeWork() (icon, menu, closed bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	icon, menu = m.iconWanted, m.menuWanted
+	m.iconWanted, m.menuWanted = false, false
+	return icon, menu, m.closed
+}
+
+// applyMenu runs the stored builder and the tooltip.
+func (m *Manager) applyMenu() {
+	defer func() {
+		if r := recover(); r != nil {
+			m.opts.reportPanic(r)
+			// An OnError that rebuilds the menu would re-run a builder that panics again; drop what it queued.
+			m.mu.Lock()
+			m.menuWanted = false
+			m.mu.Unlock()
+		}
+	}()
+
+	m.mu.Lock()
+	build := m.buildMenu
+	m.mu.Unlock()
+	if build != nil {
+		m.tray.setMenu(build())
+	}
+	if m.opts.Tooltip != nil {
+		m.tray.setTooltip(m.opts.Tooltip())
 	}
 }
 
@@ -287,10 +320,4 @@ func (m *Manager) apply() {
 	if themed, ok := m.tray.(themedBackend); ok {
 		m.applyThemedIcon(themed, icons, dark)
 	}
-}
-
-func (m *Manager) isClosed() bool {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	return m.closed
 }

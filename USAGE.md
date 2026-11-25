@@ -244,6 +244,12 @@ menu; it must not call `Close`, which waits for the goroutine that reports icon
 errors. Without an `OnError`, a panic in the app's icon code is raised again so
 the crash watcher sees it.
 
+`SetMenu`, `RebuildMenu`, `SetIcons` and theme changes only queue work for the
+manager's goroutine and never wait on the main thread, so any goroutine
+(including a listener that Wails' shutdown waits for) may call them. That
+goroutine runs the menu builder and `Options.Tooltip` and pushes the results,
+so the menu changes shortly after the call returns. After `Close` no push runs.
+
 | Platform | Default physical sizes | Native asset | Transparent inset |
 |---|---|---|---|
 | Linux | 32, 22, 24, 48, 64 | SVG theme; 32px PNG pixmap fallback | 0 |
