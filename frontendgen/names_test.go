@@ -40,6 +40,9 @@ var shared = []struct{ ts, dir, goName, doc string }{
 	{"WINDOW_BLOCKED_EVENT", "shell/windows", "eventWindowBlocked", "Carries the message key of a close a window refused."},
 	{"WINDOW_RESUME_EVENT", "shell/windows", "eventWindowResume", "Ends a close the user or a window cancelled."},
 	{"WINDOW_CLOSE_EVENT", "shell/windows", "eventWindowClose", "Asks a window to flush and confirm its close."},
+	{"MAIN_CLOSE_ASK_EVENT", "shell/windows", "eventMainCloseAsk", "Asks main's page whether its close closes main alone or every window; it answers with CloseMain."},
+	{"CARRY_DROP_EVENT", "shell/windows", "eventCarryDrop", "Carries where a carried page item was dropped."},
+	{"CARRY_END_EVENT", "shell/windows", "eventCarryEnd", "Tells the source window where its carry went."},
 }
 
 // names renders assets/names.ts from the Go sources under root.

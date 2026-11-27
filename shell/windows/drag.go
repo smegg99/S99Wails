@@ -18,8 +18,11 @@ type Drop struct {
 	Tab    string `json:"tab"`
 	Target string `json:"target"`
 	Slot   int    `json:"slot"`
-	X      int    `json:"x"`
-	Y      int    `json:"y"`
+	// X, Y are the pointer on the screen when Positioned (X11). Wayland has
+	// none, and the window manager places a tab torn off there.
+	X          int  `json:"x"`
+	Y          int  `json:"y"`
+	Positioned bool `json:"positioned"`
 	// Face is what the source page said the tab looks like, so the window it
 	// hovers can draw it in the slot it opens.
 	Face string `json:"face,omitempty"`

@@ -63,3 +63,12 @@ export const WINDOW_RESUME_EVENT = 'window:resume'
 
 /** Asks a window to flush and confirm its close. */
 export const WINDOW_CLOSE_EVENT = 'window:close'
+
+/** Asks main's page whether its close closes main alone or every window; it answers with CloseMain. */
+export const MAIN_CLOSE_ASK_EVENT = 'window:main-close-ask'
+
+/** Carries where a carried page item was dropped. */
+export const CARRY_DROP_EVENT = 'carry:drop'
+
+/** Tells the source window where its carry went. */
+export const CARRY_END_EVENT = 'carry:end'

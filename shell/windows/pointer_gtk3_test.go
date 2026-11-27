@@ -14,6 +14,23 @@ import (
 )
 
 func TestPointerFindsWindowThroughForeignChild(t *testing.T) {
+	runNative(t, "testdata/pointer.c")
+}
+
+// The window under the pointer at a release, and where in its webview; none over the root or a hidden window.
+func TestPointerWindowFindsTheAppWindowUnderThePointer(t *testing.T) {
+	runNative(t, "testdata/pointerat.c")
+}
+
+// The dragged tab's picture with the theme's arrow, and the release a tab drag hands WebKit when the compositor kept
+// it; a carry gets none.
+func TestGrabPictureAndKeptRelease(t *testing.T) {
+	runNative(t, "testdata/grab.c")
+}
+
+// runNative compiles the C program source against GTK and runs it on its own X server.
+func runNative(t *testing.T, source string) {
+	t.Helper()
 	for _, name := range []string{"cc", "pkg-config", "xvfb-run", "dbus-run-session"} {
 		if _, err := exec.LookPath(name); err != nil {
 			t.Skipf("native pointer test needs %s", name)
@@ -21,13 +38,14 @@ func TestPointerFindsWindowThroughForeignChild(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	flags, err := exec.CommandContext(ctx, "pkg-config", "--cflags", "--libs", "gtk+-3.0", "x11").Output()
+	// grab_gtk3.h, which the programs include, reads cursor themes (Xcursor) and rounds (libm).
+	flags, err := exec.CommandContext(ctx, "pkg-config", "--cflags", "--libs", "gtk+-3.0", "x11", "xcursor").Output()
 	if err != nil {
 		t.Fatal(err)
 	}
 	dir := t.TempDir()
 	program := filepath.Join(dir, "pointer")
-	args := append([]string{"testdata/pointer.c", "-o", program}, strings.Fields(string(flags))...)
+	args := append(append([]string{source, "-o", program}, strings.Fields(string(flags))...), "-lm")
 	if out, err := exec.CommandContext(ctx, "cc", args...).CombinedOutput(); err != nil {
 		t.Fatalf("compile native test: %v\n%s", err, out)
 	}

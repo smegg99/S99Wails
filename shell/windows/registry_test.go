@@ -4,8 +4,11 @@ package windows
 
 import (
 	"encoding/json"
+	"fmt"
+	"slices"
 	"sync"
 	"testing"
+	"time"
 )
 
 type fake struct {
@@ -77,6 +80,32 @@ func TestSourceIsRetainedUntilTheDestinationAcknowledges(t *testing.T) {
 		t.Fatal("finished transfer retained")
 	}
 }
+
+// A group torn off into a new window waits there for its page; Ready replays it in the order it was sent, which is
+// the source strip's order.
+func TestReadyReplaysOffersInTheOrderTheyWereMade(t *testing.T) {
+	r, _, _ := registry(t)
+	want := []string{}
+	for i := range 32 {
+		tab := fmt.Sprintf("tab:%d", i)
+		if _, err := r.Move("main", "other", tab, i, json.RawMessage(`{}`)); err != nil {
+			t.Fatal(err)
+		}
+		want = append(want, tab)
+	}
+	pending, err := r.Ready("other", "School")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := []string{}
+	for _, offer := range pending {
+		got = append(got, offer.Tab)
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("replayed %v, want %v", got, want)
+	}
+}
+
 func TestConcurrentMovesOfOneTabKeepOneOwner(t *testing.T) {
 	r, _, _ := registry(t)
 	var wg sync.WaitGroup
@@ -98,6 +127,66 @@ func TestConcurrentMovesOfOneTabKeepOneOwner(t *testing.T) {
 		t.Fatalf("accepted %d transfers", accepted)
 	}
 }
+
+// focusFake is a window whose keyboard focus the test sets.
+type focusFake struct {
+	fake
+	focused bool
+}
+
+func (f *focusFake) Focused() bool { return f.focused }
+
+func TestFrontIsTheReadyWindowWithTheFocus(t *testing.T) {
+	r := New()
+	main, other := &focusFake{fake: fake{name: "main"}}, &focusFake{fake: fake{name: "tab-b"}}
+	for _, surface := range []Surface{main, other} {
+		if err := r.Add(surface); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if front := r.Front(); front != "" {
+		t.Fatalf("no window focused: front %q, want none", front)
+	}
+	other.focused = true
+	if front := r.Front(); front != "" {
+		t.Fatalf("focused window not ready: front %q, want none so the ready windows answer", front)
+	}
+	for _, name := range []string{"main", "tab-b"} {
+		if _, err := r.Ready(name, name); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if front := r.Front(); front != "tab-b" {
+		t.Fatalf("other window focused and ready: front %q, want tab-b", front)
+	}
+	other.focused, main.focused = false, true
+	if front := r.Front(); front != "main" {
+		t.Fatalf("main focused and ready: front %q, want main", front)
+	}
+}
+
+// lockingFake reads the registry while it is asked for focus, as a native surface waits on the main thread.
+type lockingFake struct {
+	fake
+	registry *Registry
+}
+
+func (f *lockingFake) Focused() bool { return len(f.registry.List()) > 0 }
+
+func TestFrontAsksTheSurfacesOutsideTheRegistryLock(t *testing.T) {
+	r := New()
+	if err := r.Add(&lockingFake{fake: fake{name: "main"}, registry: r}); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan string, 1)
+	go func() { done <- r.Front() }()
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("Front held the registry lock while it asked a surface")
+	}
+}
+
 func TestCancelledMoveKeepsTheSourceAndFreesTheWindows(t *testing.T) {
 	r, source, target := registry(t)
 	_, _ = r.Ready("other", "School")

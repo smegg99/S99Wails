@@ -388,11 +388,25 @@ After creating the Wails app:
   there.
 - `windows.Register` installs a window's close handshake, its cleanup function
   and its close-to-tray preference.
-- `windows.RequestQuit` belongs in the application's `ShouldQuit`.
+- `windows.RequestQuit` belongs in the application's `ShouldQuit`. While a
+  quit waits on the pages, as when a page asks about unsent edits, main's
+  close button and `Registry.Toggle` show every window with main in front
+  instead of hiding them.
+- `windows.QuitOnSignal(service, grace)` handles SIGINT and SIGTERM; set
+  Wails' `DisableDefaultSignalHandler` with it. A signal runs `Keep`, then
+  quits without the pages' close handshake: a terminal's Ctrl+C and a
+  session's SIGTERM reach the whole process group, so WebKit's processes are
+  already gone and no page can answer. A failed `Keep` does not quit. A second
+  signal, or `grace` running out, ends the process with code 1 and first tells
+  the crash watcher the exit is deliberate.
 - `windows.SetOwner` switches the account.
 - `windows.RegistryOf` returns the window set for tray focus, show and hide.
 - `windows.PlaceWindow` clamps saved or torn-off geometry to the available
   monitors and the minimum size.
+- The bound `WindowService.Front()` names the window that has the keyboard
+  focus, or `""` when none has it; only a window whose page called `Ready`
+  counts. Go answers because Wails' runtime `Window.Get(name)` acts on the
+  calling window, so a page cannot ask another window for its focus.
 
 The main window is named `main`; the library names secondary windows.
 
@@ -407,9 +421,22 @@ app's own UI. `closeEmptied` decides whether a secondary window left with only
 pinned tabs by a move closes through the normal close handshake (`Close`); main
 never does, because its close button hides every window or quits.
 
+The optional `group(tab)` names the tabs that move with a tab, in strip order
+and the tab included; without it a tab moves alone. A drag, a drop and `move`
+then carry the whole group, and a drop on the window's own strip lands the
+group at the slot and activates the dragged tab. `moveTabs(tabs, target, slot,
+position)` sends tabs to one window: the first by `TearOff` when `position` is
+given, else by `Move`, and the rest by `Move` to the window the first went to,
+each one slot further. Pinned, moving and blocked tabs stay; the first refused
+transfer stops the rest, which stay in place. `open(payload, target)` sends a
+view that is not a tab here, in the shape `adopt` takes, to a new window or to
+`target`; the receiving window adopts it as a tab, and this window only
+acknowledges.
+
 A transfer completes in order: the target adopts and flushes, then calls
 `Claim`; the source removes and flushes, then calls `Released`. Go holds the
-payload until completion and `Ready` replays unfinished transfers. `Cancel`
+payload until completion and `Ready` replays unfinished transfers in the order
+they were made, so a group arrives in strip order. `Cancel`
 works before `Claim`. Transfer state lives in memory only, so the app must
 journal accepted edits itself. A window with a tab in transit does not close,
 and a failed layout or `Keep` write leaves the window open.
@@ -422,18 +449,68 @@ still tears off when no other workspace is under the pointer.
 The native regression runs with `go test -tags gtk3 ./shell/windows` and needs
 `cc`, `pkg-config`, `xvfb-run` and `dbus-run-session`; it owns an isolated X server.
 
-Native Wayland (GTK3) gives no global pointer and no window positions. Inside
-the source window the tab is followed in that window's coordinates. Past it, a
-GTK drag with the same-app target `application/x-s99wails-tab` takes over, and
-every workspace webview is a drop site that reports its own coordinates, so the
-destination strip shows the slot as on X11. WebKit does not see the drag as HTML
-drag and drop. A drop outside the app's windows and Escape both tear off, and
-the compositor places the new window. A drag GTK breaks (grab lost, timeout or
-error) ends with the tab left in place. Drops and drag ends are never lost to a
-burst of motion events.
+On X11, outside the source window the page hides its own dragged tab and an
+input-less popup carries a PNG of it from `DragImage`. `tab:track` tells the
+source page whether the pointer is inside its window and where.
 
-Outside the source window the page hides its own dragged tab and the native drag
-carries a PNG of it from `DragImage`: as the drag icon on Wayland, in an
-input-less popup on X11. `tab:track` tells the source page whether the pointer
-is inside its window and where. Other backends tear off on pointer release
-without cross-window targeting.
+Native Wayland (GTK3) gives no global pointer and no window positions. While the
+button that pressed the tab is held, the compositor keeps the pointer on the
+source window, and GTK reports every motion and the release to its webview,
+wherever the pointer is. `BeginDrag` watches those events in Go, before WebKit
+handles them, and Go decides the drag on release. On the source strip the tab
+moves to that slot. Elsewhere Go asks GDK which window the pointer is over,
+which GDK knows from the first poll after the release (Go polls every 16 ms for
+up to 150 ms). Over another window of the app whose page called `Ready`, the tab
+moves there: to the slot under the pointer on its strip, else to the end, and
+that window comes to the front. Anywhere else, the source window included, it
+tears off (`tab:drop` with an empty target and `positioned` false) and the
+compositor places the new window. The target shows no slot while the button is
+held, since Wayland tells a window nothing about a pointer grabbed by another
+until the release. When the release
+never reaches the window, the drag ends with `tab:drag-end` as soon as GTK
+shows it, and the tab stays: a crossing or a motion with the button up (GTK
+clears it when the compositor moves the pointer away while it is held), a new
+press, a broken grab or a destroyed webview. After a crossing or a motion with
+the button up, or a broken grab, the window service gives WebKit a button
+release outside the webview: WebKit would otherwise still count the button as
+held and take the next press for a move, so the next drag would not start.
+`tab:track` works as on X11.
+
+Wayland lets no window draw outside itself (KWin clips a subsurface to its
+window), so on Wayland the picture from `DragImage` rides the pointer as its
+cursor, with the cursor theme's arrow on top: the compositor draws the cursor
+of the window that holds the pointer everywhere, over other windows and other
+screens, from the first `DragImage` until the release. `DragImage` then returns
+true, and the page hides its own picture inside the window too; on X11 it
+returns false. A release over a window's title bar or frame, which the
+compositor draws, is not over that window's page and tears off. No compositor
+drag runs, so other programs under the pointer neither take focus nor rise
+above the source window. A touch drag, or a button released before Go attached,
+gets false from `BeginDrag`, and the page decides from its own pointer events,
+as on Windows and macOS: a release on its strip reorders, anywhere else tears off.
+
+`Carry(owner, id, kind, payload)` takes a page item, such as a lesson or a tree
+row, out of its window on Linux, X11 and Wayland alike. The page calls it once
+its own pointer drag starts, while button 1 is still held, and keeps its own
+drag and pointer events inside the window. Go watches the press in the calling
+window's webview, as for a Wayland tab drag, and at the release asks GDK which
+window the pointer is over, polling as above. Over another window of the app
+whose page called `Ready`, only that window gets `carry:drop` with
+`CarryDrop{id, source, kind, payload, x, y}`: `x`, `y` are the pointer in its
+webview in CSS pixels, so its page finds the element there and decides what
+the drop does. Go brings no window to the front. A release over the source
+window, another program or the desktop, a lost release, `CancelCarry(id)` from
+the calling window, an account change, a quit, the source's or the target's
+close, and the one-minute deadline send no drop. Once the release is decided,
+the source window alone gets `carry:end` with `CarryEnd{id, target}`: `target`
+is the window that got `carry:drop`, empty when none did. It also comes for a
+lost release, a cancel from Go (an account change, a quit, the source's close)
+and the deadline, with an empty target, and a cancel during the search for the
+target wins: the end names no target. A source page lands what it carried
+only when `target` is empty, so it never lands what another window took. The
+page's own `CancelCarry` sends no end. `Carry` returns false when Go
+cannot follow (Windows, macOS, a touch drag, a button already up), and the
+item stays in its window. It refuses another owner (`Denied`), a tab drag or
+another carry in progress, a quit and the source window's close (`ErrBusy`),
+and a payload that is not JSON or is larger than 256 KiB (`ErrTransfer`). The
+payload is passed on untouched and never logged or stored.

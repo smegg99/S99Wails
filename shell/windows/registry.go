@@ -47,6 +47,8 @@ type Offer struct {
 	Slot    int             `json:"slot"`
 	Payload json.RawMessage `json:"payload"`
 	Claimed bool            `json:"claimed"`
+	// made counts the offers in the order Move created them, so Ready replays a group in its order.
+	made uint64
 }
 
 type entry struct {
@@ -59,6 +61,9 @@ type Registry struct {
 	mu      sync.Mutex
 	entries map[string]*entry
 	offers  map[string]Offer
+	made    uint64
+	// waiting, set by NewService, reports a quit that waits on the pages; hiding then shows every window instead, so a page's question stays in sight.
+	waiting func() bool
 }
 
 func New() *Registry { return &Registry{entries: map[string]*entry{}, offers: map[string]Offer{}} }
@@ -84,7 +89,7 @@ func (r *Registry) Add(surface Surface) error {
 	return nil
 }
 
-// Ready also replays outstanding handshakes after a webview reload.
+// Ready also replays outstanding handshakes after a webview reload, in the order they were made.
 func (r *Registry) Ready(name, label string) ([]Offer, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -99,7 +104,16 @@ func (r *Registry) Ready(name, label string) ([]Offer, error) {
 			out = append(out, clone(offer))
 		}
 	}
+	sort.Slice(out, func(i, j int) bool { return out[i].made < out[j].made })
 	return out, nil
+}
+
+// ready reports whether name's page has called Ready since the account last changed.
+func (r *Registry) ready(name string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	e := r.entries[name]
+	return e != nil && e.info.Ready
 }
 
 func (r *Registry) List() []Info {
@@ -144,7 +158,8 @@ func (r *Registry) Move(source, target, tab string, slot int, payload json.RawMe
 			return Offer{}, ErrBusy
 		}
 	}
-	offer := Offer{ID: token(), Source: source, Target: target, Tab: tab, Slot: slot, Payload: append(json.RawMessage(nil), payload...)}
+	r.made++
+	offer := Offer{ID: token(), Source: source, Target: target, Tab: tab, Slot: slot, Payload: append(json.RawMessage(nil), payload...), made: r.made}
 	r.offers[offer.ID] = offer
 	ready, surface := to.info.Ready, to.surface
 	r.mu.Unlock()
@@ -257,6 +272,28 @@ func (r *Registry) surfaces() []Surface {
 	return out
 }
 
+// Front names the window with the keyboard focus, "" when none has it or its page is not ready, so a page not listening yet silences no other.
+func (r *Registry) Front() string {
+	r.mu.Lock()
+	windows := make([]entry, 0, len(r.entries))
+	for _, e := range r.entries {
+		windows = append(windows, *e)
+	}
+	r.mu.Unlock()
+	// Asked outside r.mu: a native surface waits on the main thread for its focus.
+	sort.Slice(windows, func(i, j int) bool { return windows[i].info.Name < windows[j].info.Name })
+	for _, window := range windows {
+		if !window.surface.Focused() {
+			continue
+		}
+		if !window.info.Ready {
+			return ""
+		}
+		return window.info.Name
+	}
+	return ""
+}
+
 func (r *Registry) AnyFocused() bool {
 	for _, s := range r.surfaces() {
 		if s.Focused() {
@@ -272,11 +309,48 @@ func (r *Registry) ShowAll() {
 	r.Focus("main")
 }
 func (r *Registry) hideAll() {
+	// Asked before r.mu is taken: the hook takes the service's lock, which Service.Ready holds while it calls into the registry.
+	if r.waiting != nil && r.waiting() {
+		r.ShowAll()
+		return
+	}
 	for _, s := range r.surfaces() {
 		s.Hide()
 	}
 }
+
+// hide hides one window.
+func (r *Registry) hide(name string) {
+	for _, s := range r.surfaces() {
+		if s.Name() == name {
+			s.Hide()
+			return
+		}
+	}
+}
+
+// othersShown reports a shown window other than name.
+func (r *Registry) othersShown(name string) bool {
+	for _, s := range r.surfaces() {
+		if s.Name() != name && s.Visible() {
+			return true
+		}
+	}
+	return false
+}
+
+// anyShown reports a shown window.
+func (r *Registry) anyShown() bool { return r.othersShown("") }
+
+// Toggle hides every window when main and the others are shown, and shows them all when main is hidden or none is; while
+// a quit waits on the pages it only shows them.
 func (r *Registry) Toggle() {
+	for _, s := range r.surfaces() {
+		if s.Name() == "main" && !s.Visible() {
+			r.ShowAll()
+			return
+		}
+	}
 	for _, s := range r.surfaces() {
 		if s.Visible() {
 			r.hideAll()

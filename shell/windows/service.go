@@ -16,6 +16,7 @@ import (
 type Service struct {
 	registry    *Registry
 	options     Options
+	policy      func() ClosePolicy
 	keep        func() error
 	quit        func()
 	mu          sync.Mutex
@@ -35,32 +36,57 @@ type Service struct {
 	quitting    bool
 	quitReady   bool
 	quitWaiting map[string]bool
-	// handles name windows for the native Wayland drag (dnd.go).
-	handles     map[string]uintptr
-	handleNames map[uintptr]string
-	nextHandle  uintptr
+	// locate finds which of the windows the pointer is over and where in its webview: GTK's in the app.
+	locate func(map[string]*application.WebviewWindow) (name string, x, y int, found bool)
 }
 
 // Options inject the app's persistence and identity; the library never reads credentials, documents or layouts.
 type Options struct {
-	Owner                              func() string
-	Layouts                            func(owner string) []SavedWindow
-	Drop                               func(owner, name string) error
-	Keep                               func() error
+	Owner   func() string
+	Layouts func(owner string) []SavedWindow
+	Drop    func(owner, name string) error
+	Keep    func() error
+	// ClosePolicy is read at each press of main's close button; nil closes every window and quits.
+	ClosePolicy                        func() ClosePolicy
 	Denied                             error
 	BlockedKey                         string
 	Width, Height, MinWidth, MinHeight int
 }
+
+// MainClose is what main's close button closes while another window is shown.
+type MainClose string
+
+const (
+	// MainCloseAll ends the app: every window quits, or hides to the tray.
+	MainCloseAll MainClose = "all"
+	// MainCloseOnly hides main as it is, the other windows staying; the tray, an activation or ShowMain bring it back.
+	MainCloseOnly MainClose = "main"
+	// MainCloseAsk asks main's page, which answers with CloseMain.
+	MainCloseAsk MainClose = "ask"
+)
+
+// ClosePolicy is how main's close button acts: Main while another window is shown; Tray hides every window to the
+// tray wherever the app would quit through a close.
+type ClosePolicy struct {
+	Main MainClose
+	Tray bool
+}
+
 type SavedWindow struct {
 	Name     string
 	Geometry *Geometry
 }
 
 func NewService(options Options) *Service {
-	s := &Service{registry: New(), options: options, keep: options.Keep,
+	s := &Service{registry: New(), options: options, keep: options.Keep, locate: locatePointer,
 		quit:   func() { application.Get().Quit() },
 		native: map[string]*application.WebviewWindow{}, stopping: map[string]func(){},
 		closeToken: map[string]string{}, closeEpoch: map[string]uint64{}, approved: map[string]bool{}}
+	s.registry.waiting = s.quitWaits
+	s.policy = options.ClosePolicy
+	if s.policy == nil {
+		s.policy = func() ClosePolicy { return ClosePolicy{Main: MainCloseAll} }
+	}
 	if s.keep == nil {
 		s.keep = func() error { return nil }
 	}
@@ -114,7 +140,7 @@ func (s nativeSurface) Emit(name string, data any) {
 func (s nativeSurface) Close() { s.win.Close() }
 
 // Register installs the close handshake before the window is first shown.
-func Register(s *Service, win *application.WebviewWindow, stop func(), closeToTray func() bool) {
+func Register(s *Service, win *application.WebviewWindow, stop func()) {
 	_ = s.registry.Add(nativeSurface{win})
 	s.mu.Lock()
 	s.native[win.Name()], s.stopping[win.Name()] = win, stop
@@ -129,15 +155,72 @@ func Register(s *Service, win *application.WebviewWindow, stop func(), closeToTr
 		}
 		event.Cancel()
 		if win.Name() == "main" {
-			if closeToTray() {
-				s.registry.hideAll()
-			} else {
-				RequestQuit(s)
-			}
+			s.closeMain()
 			return
 		}
 		s.requestClose(win.Name())
 	})
+}
+
+// closeMain answers main's close button by the close policy: alone, or by MainCloseAll, it ends the app; by
+// MainCloseOnly it hides main; by MainCloseAsk it asks main's page. While a quit waits on the pages it shows them all.
+func (s *Service) closeMain() {
+	policy := s.policy()
+	switch {
+	case s.quitWaits():
+		s.registry.ShowAll()
+	case !s.registry.othersShown("main") || policy.Main == MainCloseAll:
+		s.endApp(policy.Tray)
+	case policy.Main == MainCloseOnly:
+		s.registry.hide("main")
+	default:
+		s.registry.Emit("main", eventMainCloseAsk, nil)
+	}
+}
+
+// endApp hides every window to the tray, or quits.
+func (s *Service) endApp(tray bool) {
+	if tray {
+		s.registry.hideAll()
+		return
+	}
+	RequestQuit(s)
+}
+
+// CloseMain is main's page's answer to its close question: every window (all), or main alone, which hides as it is.
+func (s *Service) CloseMain(ctx context.Context, all bool) error {
+	return s.closeMainAnswer(CallingName(ctx), all)
+}
+
+func (s *Service) closeMainAnswer(name string, all bool) error {
+	if name != "main" {
+		return ErrWindow
+	}
+	if all {
+		s.endApp(s.policy().Tray)
+		return nil
+	}
+	s.registry.hide("main")
+	return nil
+}
+
+// ShowMain brings main to the front, shown again when its close hid it.
+func (s *Service) ShowMain(context.Context) { s.registry.Focus("main") }
+
+// lastClosed ends the app once a window's close leaves none shown, main hidden by its close: it quits, or stays in
+// the tray.
+func (s *Service) lastClosed() {
+	if s.registry.anyShown() || s.policy().Tray {
+		return
+	}
+	RequestQuit(s)
+}
+
+// quitWaits reports a quit that still waits on a page's answer; once every page answered, the quit runs and nothing waits.
+func (s *Service) quitWaits() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.quitting && !s.quitReady
 }
 
 func (s *Service) Ready(ctx context.Context, owner, label string, workspace bool) ([]Offer, error) {
@@ -209,6 +292,9 @@ func (s *Service) Ready(ctx context.Context, owner, label string, workspace bool
 func (s *Service) Name(ctx context.Context) string { return CallingName(ctx) }
 
 func (s *Service) List(context.Context) []Info { return s.registry.List() }
+
+// Front names the ready window in front, "" when none; a page cannot ask another window, since Wails' runtime targets the calling window.
+func (s *Service) Front(context.Context) string { return s.registry.Front() }
 
 func (s *Service) Move(ctx context.Context, owner, target, tab string, slot int, payload string) (Offer, error) {
 	return s.move(ctx, owner, target, tab, slot, payload, nil)

@@ -59,8 +59,10 @@ service; [S99Logger](https://github.com/smegg99/S99Logger) and
 - `shell/window`: resize limits written onto `application.WebviewWindowOptions` in
   one call. They bind on X11 and on Wayland.
 - `shell/windows`: account-scoped native workspaces, acknowledged tab transfers,
-  close/quit barriers, geometry clamping and cross-window tab drag (X11 pointer, Wayland drag and drop).
-  The app supplies persistence and view payloads. See [USAGE](USAGE.md#native-workspaces).
+  close/quit barriers, geometry clamping, tab drags across windows on X11 and Wayland (on Wayland the window
+  under the release takes the tab), and page items carried into another window (`Carry`); on Windows and macOS
+  the page tears a dragged tab off. The app supplies persistence and view payloads.
+  See [USAGE](USAGE.md#native-workspaces).
 - `shell/editkeys` and `shell/mousenav`: edit shortcuts and mouse navigation
   events addressed to the window that received the input. `editkeys.Watch`
   also keeps WebKitGTK 2.54 from crashing on a paste from a selection nothing

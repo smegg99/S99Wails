@@ -4,7 +4,7 @@ package windows
 
 import "context"
 
-// Close starts the calling window's close handshake; Main is refused, since its close hides every window or quits.
+// Close starts the calling window's close handshake; Main is refused, since its close follows the close policy.
 func (s *Service) Close(ctx context.Context, owner string) error {
 	return s.close(CallingName(ctx), owner)
 }
@@ -176,6 +176,7 @@ func (s *Service) closeReady(name, token string, ready bool) (result error) {
 		win.Close()
 	}
 	s.broadcast()
+	s.lastClosed()
 	return nil
 }
 

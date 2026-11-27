@@ -17,4 +17,7 @@ const (
 	eventWindowBlocked  = "window:blocked"
 	eventWindowResume   = "window:resume"
 	eventWindowClose    = "window:close"
+	eventMainCloseAsk   = "window:main-close-ask"
+	eventCarryDrop      = "carry:drop"
+	eventCarryEnd       = "carry:end"
 )
