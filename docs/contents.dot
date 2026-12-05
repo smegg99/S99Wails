@@ -6,7 +6,7 @@ digraph contents {
   edge [fontname="Arial", fontsize=10, arrowsize=0.7];
   rankdir=LR;
   root [label="S99Wails", shape=box];
-  platform [label="{platform|accent: OS theme + color\lautostart: launch on login\lenv: WebKit workarounds\lnotify: Linux notifications\lruntimestore: runtime values\l}"];
+  platform [label="{platform|accent: OS theme + color\lautostart: launch on login\lenv: WebKit workarounds\lnotify: native notifications\lruntimestore: runtime values\l}"];
   locale [label="{locale|Native translations + plurals}"];
   shell [label="{shell|tray: icons + menus\lwindow, windowstate: geometry\lwindows: workspaces + tab transfers\leditkeys, mousenav: native input\lcrash: error-screen watcher\lupdate: release checks + notes\l}"];
   services [label="{services|browser, logger, theme, title}"];

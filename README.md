@@ -38,11 +38,14 @@ service; [S99Logger](https://github.com/smegg99/S99Logger) and
 - `platform/accent`: OS accent color and dark/light scheme, with a change watcher.
   Linux (XDG portal), Windows (registry), macOS (defaults). No Wails
   dependency.
-- `platform/notify`: lazy Linux notification transport with optional activation callbacks;
-  failures remain errors, and the next send reconnects. Other platforms return
+- `platform/notify`: desktop notifications with optional activation callbacks.
+  Linux sends lazily over the session bus; failures remain errors, and the next
+  send reconnects. Windows shows toasts through Wails' notification service,
+  which the app registers with `Desktop.Service()`. Other platforms return
   `errors.ErrUnsupported`.
-- `platform/runtimestore`: small per-user values under `$XDG_RUNTIME_DIR`,
-  private to the user and cleared at logout.
+- `platform/runtimestore`: small per-user values cleared when the login session
+  ends: files under `$XDG_RUNTIME_DIR`, private to the user, on unix; values
+  sealed with DPAPI in a volatile `HKCU\Software\<app>-runtime` key on Windows.
 - `platform/autostart`: launch on login, per user, no elevation. XDG `.desktop`,
   registry Run key, LaunchAgent.
 - `platform/env`: selectable WebKitGTK render paths (`auto`, `nogbm`, `shm`,

@@ -22,9 +22,9 @@ go get -tool github.com/smegg99/s99wails/traygen/v2
 | --- | --- |
 | `v2/platform/accent` | OS accent colour and dark mode, with a watcher |
 | `v2/platform/autostart` | launch on login, per user |
-| `v2/platform/notify` | lazy native notification sender, Linux implemented |
+| `v2/platform/notify` | native notification sender: Linux session bus, Windows toasts |
 | `v2/platform/env` | webview workarounds, call before the GUI starts |
-| `v2/platform/runtimestore` | per-user values in the runtime directory, cleared at logout |
+| `v2/platform/runtimestore` | per-user values cleared at logout: runtime directory on unix, volatile registry key on Windows |
 | `v2/locale` | native-side strings, plurals, language switching |
 | `v2/shell/tray` | theme-aware tray, rebuildable menus, close-to-tray |
 | `v2/shell/window` | resize limits |
@@ -39,8 +39,9 @@ go get -tool github.com/smegg99/s99wails/traygen/v2
 | `v2/services/title` | window title from the frontend |
 | `v2/webbench` | render-path benchmark, Linux only |
 
-`platform/*` and `locale` need no Wails and cross-compile. `shell/*`,
-`services/*` and `webbench` need the webview stack.
+`platform/*` and `locale` cross-compile and need no Wails, except
+`platform/notify` on Windows, which uses Wails' notification service (pure Go
+there). `shell/*`, `services/*` and `webbench` need the webview stack.
 
 ## Build
 
@@ -332,12 +333,19 @@ released module must pin real tags. Wails itself comes from the module proxy
 
 ## Native notifications
 
-Use `platform/notify` without registering it as a Wails service. Share one
-sender between native callers and close it after those callers stop:
+Share one `platform/notify` sender between native callers, register its
+service with Wails on every platform, and close the sender after those callers
+stop. The service binds nothing for the frontend; Windows needs it to register
+the app for toasts while Wails starts, and Linux starts nothing.
 
 ```go
 sender := notify.New("Example")
 defer sender.Close()
+app := application.New(application.Options{
+	Name:     "Example",
+	Services: []application.Service{application.NewService(sender.Service())},
+})
+// Later, from a native caller:
 ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 defer cancel()
 err := sender.Send(ctx, title, body)
@@ -345,8 +353,11 @@ err := sender.Send(ctx, title, body)
 
 The application localizes `title` and `body` and handles `err`. Linux opens a
 private connection to the existing session bus on first send, without
-starting one, and reconnects after a failed send. `Close` is final. Other
-platforms return `errors.ErrUnsupported`.
+starting one, and reconnects after a failed send. Windows shows toasts under
+the Wails application's `Name`, not the name given to `New`. A send there
+fails until Wails has started the service, and for the whole run when the app
+could not register for toasts. `Close` is final on both. Other platforms return
+`errors.ErrUnsupported`.
 
 The generated frontend log bridge takes application message keys:
 
@@ -364,6 +375,8 @@ fields; call `stopLogs()` when disposing the bridge.
 default notification action. The callback runs when the desktop emits that
 notification's activation; closing it removes the callback. Call `Close` at
 application shutdown. The connection and signal reader are shared with `Send`.
+On Windows the toast's click, or its one button named `label`, runs the
+callback once; a toast left from an earlier run has nothing to run.
 
 ## Native workspaces
 

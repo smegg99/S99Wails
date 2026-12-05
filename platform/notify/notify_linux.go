@@ -1,7 +1,7 @@
 //go:build linux
 
 // platform/notify/notify_linux.go
-// Package notify sends notifications through the existing desktop session bus.
+// Package notify sends desktop notifications: over the existing session bus on Linux, as toasts through Wails on Windows.
 package notify
 
 import (
@@ -31,6 +31,12 @@ type Desktop struct {
 
 // New names the application every notification comes from.
 func New(app string) *Desktop { return &Desktop{app: app} }
+
+// Service is what the app registers with Wails on every platform; the session bus needs nothing started.
+type Service struct{}
+
+// Service is the Wails service for this sender, which on Linux binds and starts nothing.
+func (d *Desktop) Service() *Service { return &Service{} }
 
 // Send shows a notification with a title and one line, for the server's own time.
 func (d *Desktop) Send(ctx context.Context, title, body string) error {
