@@ -23,7 +23,7 @@ shows the complete connections between these three libraries:
 | Optional generated TypeScript | S99AB `@smegg99/s99ab/appearance` | [appearanceBridge.ts](frontendgen/integrations/s99ab/appearanceBridge.ts) |
 | Optional generated TypeScript | S99AB `@smegg99/s99ab/tabs` | [tabsBridge.ts](frontendgen/integrations/s99ab/tabsBridge.ts) |
 
-The root Go module requires S99Base v1.0.0 and Wails v3.0.0. It does not import
+The root Go module requires S99Base v1.2.0 and Wails v3.1.0. It does not import
 S99AB's Go module. Without `frontendgen --s99ab`, the emitted helpers have no
 S99AB dependency. With it, `bridgeDesktopAppearance` supplies OS appearance and
 `bridgeDesktopTabs` connects S99AB tabs to native workspace windows. The app
@@ -128,7 +128,7 @@ under `shell/`, and the import path carries the `/v2` suffix. `traygen` is a
 separate module; the code it emits imports `shell/tray`, so it also carries the
 suffix. Its tags use the `traygen/v2.x.y` prefix independently of the root module.
 
-The module pins upstream `wails/v3 v3.0.0`. On Linux, build with
+The module pins upstream `wails/v3 v3.1.0`. On Linux, build with
 `-tags gtk3` (WebKit2GTK 4.1); the GTK 4 stack renders a blank window on many
 GPU setups.
 

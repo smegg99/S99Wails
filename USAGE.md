@@ -329,7 +329,7 @@ replace (
 
 A `replace` in a dependency's `go.mod` does not apply to your build, so a
 released module must pin real tags. Wails itself comes from the module proxy
-(`v3.0.0`); pin the same version in your app.
+(`v3.1.0`); pin the same version in your app.
 
 ## Native notifications
 
