@@ -6,7 +6,7 @@ require (
 	github.com/joho/godotenv v1.5.1
 	github.com/smegg99/s99config v1.1.1
 	github.com/smegg99/s99logger v1.3.1
-	github.com/smegg99/s99wails/v2 v2.2.0
+	github.com/smegg99/s99wails/v2 v2.3.0
 	github.com/wailsapp/wails/v3 v3.1.0
 )
 
