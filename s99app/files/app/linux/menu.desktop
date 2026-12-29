@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name={{.Title}}
+{{range .Entry}}{{.}}
+{{end}}Icon={{.Name}}
+TryExec={{.Name}}
+Exec={{.Name}}
+Terminal=false
+Categories={{join .Menu.Categories ";"}};
+StartupWMClass={{.Name}}

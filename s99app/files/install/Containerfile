@@ -1,0 +1,26 @@
+# check=skip=InvalidDefaultArgInFrom
+# s99app/files/install/Containerfile
+# A distribution, its test tools and a test user with the host's uid, then the artifact.
+# run.py always passes BASE, pinned by digest, so it has no default.
+ARG BASE
+
+FROM ${BASE} AS tools
+ARG FAMILY
+COPY distro.sh app.env /opt/s99app-test/
+RUN bash /opt/s99app-test/distro.sh "$FAMILY" tools
+ARG TESTER_UID
+RUN bash /opt/s99app-test/distro.sh "$FAMILY" user "$TESTER_UID"
+
+FROM tools AS package
+ARG FAMILY
+ARG ARTIFACT
+COPY artifact/ /opt/s99app-test/artifact/
+RUN bash /opt/s99app-test/distro.sh "$FAMILY" install "/opt/s99app-test/artifact/$ARTIFACT" \
+    && bash /opt/s99app-test/distro.sh "$FAMILY" files >/opt/s99app-test/package-files.txt
+COPY harness/ /opt/s99app-test/
+
+FROM tools AS archive
+ARG FAMILY
+RUN bash /opt/s99app-test/distro.sh "$FAMILY" runtime
+COPY artifact/ /opt/s99app-test/artifact/
+COPY harness/ /opt/s99app-test/

@@ -3,7 +3,7 @@ default:
     @just --list
 
 # Format, vet and test every module, then the TypeScript half.
-check: fmt vet test test-frontendgen lint typecheck check-version check-frontendgen check-traygen
+check: fmt vet test test-frontendgen lint lint-s99app typecheck check-version check-frontendgen check-traygen
 
 # Exercise emitted helper behavior without a browser or native runtime.
 test-frontendgen:
@@ -33,6 +33,20 @@ test:
 # Lint and check formatting on the TypeScript assets. gofmt covers the Go.
 lint:
     pnpm lint
+
+# Lint and check the shell scripts, the schema and its generated Go types in s99app.
+lint-s99app:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    shfmt="go run mvdan.cc/sh/v3/cmd/shfmt@v3.15.0"
+    $shfmt -d s99app/files
+    uvx --from shellcheck-py==0.11.0.1 shellcheck $($shfmt -f s99app/files)
+    cue="go run cuelang.org/go/cmd/cue@v0.18.0"
+    $cue fmt --check ./s99app examples/s99app/app.cue
+    cp s99app/cue_types_main_gen.go "${tmp:=$(mktemp)}"
+    trap 'rm -f -- "$tmp"' EXIT
+    (cd s99app && $cue exp gengotypes .)
+    diff -u "$tmp" s99app/cue_types_main_gen.go
 
 # Fix everything eslint can fix by itself.
 fix:

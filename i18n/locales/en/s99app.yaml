@@ -1,0 +1,71 @@
+# i18n/locales/en/s99app.yaml
+
+short:
+  value: "Build, package, check and release a Wails app"
+  description: "s99app's one-line description, in --help"
+long:
+  value: "s99app builds, packages, checks and releases a Wails app from the app.cue in its repository."
+  description: "s99app's long description, in --help"
+flagConfig:
+  value: "the app's description; its directory is the app's repository"
+  description: "Usage text for s99app's --config flag"
+errCheckTakesNoVersion:
+  value: "--check compares and takes no new version"
+  description: "Usage error when version gets both --check and a new version"
+versionShort:
+  value: "Stamp VERSION into the app, or set a new version first"
+  description: "One-line description of the version command, in --help"
+versionFlagCheck:
+  value: "fail when the app does not carry VERSION, and write nothing"
+  description: "Usage text for the version command's --check flag"
+versionCurrent:
+  value: "The version is current"
+  description: "Line after the version command; the version and file fields follow it"
+generatedShort:
+  value: "Fail when a generated file is stale; writes nothing in the repository"
+  description: "One-line description of the generated command, in --help"
+generatedCurrent:
+  value: "Generated files are current, and a second generation wrote the same bytes"
+  description: "Line after the generated command finds no drift"
+nodeShort:
+  value: "Run a command with a Node.js that fits the frontend"
+  description: "One-line description of the node command, in --help"
+packageShort:
+  value: "Pack the built program into dist/ as an archive with a per-user installer"
+  description: "One-line description of the package command, in --help"
+installShort:
+  value: "Pack the built program and install it for this user"
+  description: "One-line description of the install command, in --help"
+noticesShort:
+  value: "Write THIRD_PARTY_NOTICES, the licenses of everything the program contains"
+  description: "One-line description of the notices command, in --help"
+noticesFlagCheck:
+  value: "fail when the file is out of date, and write nothing"
+  description: "Usage text for the notices command's --check flag"
+releaseNotesShort:
+  value: "Fail when a language of CHANGELOG.md does not open with this version"
+  description: "One-line description of the release-notes command, in --help"
+releaseShort:
+  value: "Build and check the packages of each target"
+  description: "One-line description of the release command, in --help"
+releaseLong:
+  value: "release builds and checks the packages of each target (default: linux/amd64, linux/arm64 and windows/amd64) in dist/release/VERSION, from clean and committed repositories. It tags, pushes and uploads nothing."
+  description: "Long description of the release command, in --help"
+releaseFlagRehearsal:
+  value: "build from uncommitted changes too, into dist/rehearsal/VERSION"
+  description: "Usage text for the release command's --rehearsal flag"
+filesShort:
+  value: "Write the installers, menu entry, package descriptions and scripts, to read them"
+  description: "One-line description of the files command, in --help"
+filesFlagOut:
+  value: "directory to write into"
+  description: "Usage text for the files command's --out flag"
+filesWritten:
+  value: "Wrote the packaging files"
+  description: "Line after the files command; the out field follows it"
+installTestShort:
+  value: "Install the release packages in clean Linux containers and start the window there"
+  description: "One-line description of the install-test command, in --help"
+uiCheckShort:
+  value: "Drive the program's window on a display of its own and capture it"
+  description: "One-line description of the ui-check command, in --help"

@@ -197,6 +197,121 @@ func FrontendgenShort(l *i18n.Localizer) string {
 	return plain(l, "frontendgen.short")
 }
 
+// S99appErrCheckTakesNoVersion Usage error when version gets both --check and a new version
+func S99appErrCheckTakesNoVersion(l *i18n.Localizer) string {
+	return plain(l, "s99app.errCheckTakesNoVersion")
+}
+
+// S99appFilesFlagOut Usage text for the files command's --out flag
+func S99appFilesFlagOut(l *i18n.Localizer) string {
+	return plain(l, "s99app.filesFlagOut")
+}
+
+// S99appFilesShort One-line description of the files command, in --help
+func S99appFilesShort(l *i18n.Localizer) string {
+	return plain(l, "s99app.filesShort")
+}
+
+// S99appFilesWritten Line after the files command; the out field follows it
+func S99appFilesWritten(l *i18n.Localizer) string {
+	return plain(l, "s99app.filesWritten")
+}
+
+// S99appFlagConfig Usage text for s99app's --config flag
+func S99appFlagConfig(l *i18n.Localizer) string {
+	return plain(l, "s99app.flagConfig")
+}
+
+// S99appGeneratedCurrent Line after the generated command finds no drift
+func S99appGeneratedCurrent(l *i18n.Localizer) string {
+	return plain(l, "s99app.generatedCurrent")
+}
+
+// S99appGeneratedShort One-line description of the generated command, in --help
+func S99appGeneratedShort(l *i18n.Localizer) string {
+	return plain(l, "s99app.generatedShort")
+}
+
+// S99appInstallShort One-line description of the install command, in --help
+func S99appInstallShort(l *i18n.Localizer) string {
+	return plain(l, "s99app.installShort")
+}
+
+// S99appInstallTestShort One-line description of the install-test command, in --help
+func S99appInstallTestShort(l *i18n.Localizer) string {
+	return plain(l, "s99app.installTestShort")
+}
+
+// S99appLong s99app's long description, in --help
+func S99appLong(l *i18n.Localizer) string {
+	return plain(l, "s99app.long")
+}
+
+// S99appNodeShort One-line description of the node command, in --help
+func S99appNodeShort(l *i18n.Localizer) string {
+	return plain(l, "s99app.nodeShort")
+}
+
+// S99appNoticesFlagCheck Usage text for the notices command's --check flag
+func S99appNoticesFlagCheck(l *i18n.Localizer) string {
+	return plain(l, "s99app.noticesFlagCheck")
+}
+
+// S99appNoticesShort One-line description of the notices command, in --help
+func S99appNoticesShort(l *i18n.Localizer) string {
+	return plain(l, "s99app.noticesShort")
+}
+
+// S99appPackageShort One-line description of the package command, in --help
+func S99appPackageShort(l *i18n.Localizer) string {
+	return plain(l, "s99app.packageShort")
+}
+
+// S99appReleaseFlagRehearsal Usage text for the release command's --rehearsal flag
+func S99appReleaseFlagRehearsal(l *i18n.Localizer) string {
+	return plain(l, "s99app.releaseFlagRehearsal")
+}
+
+// S99appReleaseLong Long description of the release command, in --help
+func S99appReleaseLong(l *i18n.Localizer) string {
+	return plain(l, "s99app.releaseLong")
+}
+
+// S99appReleaseNotesShort One-line description of the release-notes command, in --help
+func S99appReleaseNotesShort(l *i18n.Localizer) string {
+	return plain(l, "s99app.releaseNotesShort")
+}
+
+// S99appReleaseShort One-line description of the release command, in --help
+func S99appReleaseShort(l *i18n.Localizer) string {
+	return plain(l, "s99app.releaseShort")
+}
+
+// S99appShort s99app's one-line description, in --help
+func S99appShort(l *i18n.Localizer) string {
+	return plain(l, "s99app.short")
+}
+
+// S99appUiCheckShort One-line description of the ui-check command, in --help
+func S99appUiCheckShort(l *i18n.Localizer) string {
+	return plain(l, "s99app.uiCheckShort")
+}
+
+// S99appVersionCurrent Line after the version command; the version and file fields follow it
+func S99appVersionCurrent(l *i18n.Localizer) string {
+	return plain(l, "s99app.versionCurrent")
+}
+
+// S99appVersionFlagCheck Usage text for the version command's --check flag
+func S99appVersionFlagCheck(l *i18n.Localizer) string {
+	return plain(l, "s99app.versionFlagCheck")
+}
+
+// S99appVersionShort One-line description of the version command, in --help
+func S99appVersionShort(l *i18n.Localizer) string {
+	return plain(l, "s99app.versionShort")
+}
+
 // WebbenchColConfiguration Comparison column: the render path
 func WebbenchColConfiguration(l *i18n.Localizer) string {
 	return plain(l, "webbench.colConfiguration")

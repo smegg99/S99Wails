@@ -11,6 +11,6 @@ roots: ["locales"]
 // Written into the package that embeds it, since go:embed cannot leave its own directory.
 outputs: {backend: "../internal/cli/catalog"}
 
-scan: ["../internal/cli", "../frontendgen", "../cmd"]
+scan: ["../internal/cli", "../frontendgen", "../s99app", "../cmd"]
 
 go: {package: "catalog"}

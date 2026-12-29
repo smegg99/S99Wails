@@ -1,0 +1,48 @@
+# i18n/locales/pl/s99app.yaml
+
+short:
+  value: "Buduje, pakuje, sprawdza i wydaje aplikację Wails"
+long:
+  value: "s99app buduje, pakuje, sprawdza i wydaje aplikację Wails na podstawie pliku app.cue w jej repozytorium."
+flagConfig:
+  value: "opis aplikacji; jego katalog to repozytorium aplikacji"
+errCheckTakesNoVersion:
+  value: "--check porównuje i nie przyjmuje nowej wersji"
+versionShort:
+  value: "Wpisuje VERSION do aplikacji albo najpierw ustawia nową wersję"
+versionFlagCheck:
+  value: "zgłasza błąd, gdy aplikacja nie ma wersji z VERSION, i niczego nie zapisuje"
+versionCurrent:
+  value: "Wersja jest aktualna"
+generatedShort:
+  value: "Zgłasza błąd, gdy wygenerowany plik jest nieaktualny; nie zapisuje niczego w repozytorium"
+generatedCurrent:
+  value: "Wygenerowane pliki są aktualne, a drugie generowanie dało te same bajty"
+nodeShort:
+  value: "Uruchamia polecenie z Node.js pasującym do frontendu"
+packageShort:
+  value: "Pakuje zbudowany program do dist/ jako archiwum z instalatorem dla użytkownika"
+installShort:
+  value: "Pakuje zbudowany program i instaluje go dla tego użytkownika"
+noticesShort:
+  value: "Zapisuje THIRD_PARTY_NOTICES, licencje wszystkiego, co zawiera program"
+noticesFlagCheck:
+  value: "zgłasza błąd, gdy plik jest nieaktualny, i niczego nie zapisuje"
+releaseNotesShort:
+  value: "Zgłasza błąd, gdy któryś język w CHANGELOG.md nie zaczyna się od tej wersji"
+releaseShort:
+  value: "Buduje i sprawdza pakiety dla każdej platformy"
+releaseLong:
+  value: "release buduje i sprawdza pakiety dla każdej platformy (domyślnie linux/amd64, linux/arm64 i windows/amd64) w dist/release/VERSION, z czystych repozytoriów bez niezapisanych zmian. Niczego nie taguje, nie wypycha ani nie publikuje."
+releaseFlagRehearsal:
+  value: "buduje też z niezatwierdzonych zmian, do dist/rehearsal/VERSION"
+filesShort:
+  value: "Zapisuje instalatory, wpis menu, opisy pakietów i skrypty, żeby można było je przeczytać"
+filesFlagOut:
+  value: "katalog, do którego trafią pliki"
+filesWritten:
+  value: "Zapisano pliki pakietów"
+installTestShort:
+  value: "Instaluje pakiety wydania w czystych kontenerach Linuksa i uruchamia w nich okno"
+uiCheckShort:
+  value: "Steruje oknem programu na osobnym ekranie i zapisuje jego obraz"

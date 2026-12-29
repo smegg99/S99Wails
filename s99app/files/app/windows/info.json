@@ -1,0 +1,18 @@
+{
+	"fixed": {
+		"file_version": "{{.Version}}",
+		"product_version": "{{.Version}}"
+	},
+	"info": {
+		"0409": {
+			"FileVersion": "{{.Version}}",
+			"ProductVersion": "{{.Version}}",
+			"CompanyName": "{{.Publisher}}",
+			"FileDescription": "{{.Title}}",
+			"LegalCopyright": "{{.Copyright}}",
+			"ProductName": "{{.Title}}",
+			"OriginalFilename": "{{.Name}}.exe",
+			"Comments": "{{.Homepage}}"
+		}
+	}
+}

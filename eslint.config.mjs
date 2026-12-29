@@ -27,8 +27,8 @@ export default ts.config(
   // The preset's defaults are the s99ab layer's style: single quotes, no semicolons, stroustrup braces.
   stylistic.configs.customize(),
   {
-    // Repo tooling, not shipped code.
-    files: ['scripts/**/*.mjs', 'eslint.config.mjs'],
+    // These run in Node.js.
+    files: ['scripts/**/*.mjs', 's99app/**/*.mjs', 'eslint.config.mjs'],
     languageOptions: { globals: globals.nodeBuiltin },
   },
   {

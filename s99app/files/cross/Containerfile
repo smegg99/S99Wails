@@ -1,0 +1,14 @@
+# s99app/files/cross/Containerfile
+# Debian's cross compiler and multiarch GTK 3 and WebKitGTK 4.1 headers for one foreign architecture.
+FROM debian:13@sha256:fac46bff2e02f51425b6e33b0e1169f55dfb053d83511ca28aa50c09fd5ed7a4
+ARG DEBIAN_ARCH=arm64
+ARG TRIPLET=aarch64-linux-gnu
+# A fixed Debian snapshot, so a rebuild installs the same versions. Its Release files are past their Valid-Until date;
+# apt still checks their signatures.
+RUN printf 'Types: deb\nURIs: http://snapshot.debian.org/archive/%s/20261118T020000Z\nSuites: %s\nComponents: main\nSigned-By: /usr/share/keyrings/debian-archive-keyring.pgp\n\n' \
+        debian 'trixie trixie-updates' debian-security trixie-security >/etc/apt/sources.list.d/debian.sources \
+    && dpkg --add-architecture "$DEBIAN_ARCH" \
+    && apt-get -o Acquire::Check-Valid-Until=false update --error-on=any \
+    && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends pkg-config \
+        "gcc-$TRIPLET" "libc6-dev-$DEBIAN_ARCH-cross" "libgtk-3-dev:$DEBIAN_ARCH" "libwebkit2gtk-4.1-dev:$DEBIAN_ARCH" \
+    && rm -rf /var/lib/apt/lists/*

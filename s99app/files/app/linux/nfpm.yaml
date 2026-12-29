@@ -1,0 +1,73 @@
+# The deb, rpm and Arch packages. BINARY is the program and PACKAGE_ARCH its Go architecture; SOURCE_DATE_EPOCH fixes
+# every time stamp.
+name: {{.Name}}
+arch: ${PACKAGE_ARCH}
+platform: linux
+version: "{{.Version}}"
+release: "1"
+section: {{.Section}}
+priority: optional
+maintainer: "{{.Publisher}}"
+vendor: "{{.Publisher}}"
+description: "{{.Description}}"
+homepage: {{.Homepage}}
+license: "{{.License}}"
+
+contents:
+  - src: ${BINARY}
+    dst: /usr/bin/{{.Name}}
+    expand: true
+    file_info:
+      mode: 0755
+  - src: {{.Dir}}/linux/menu.desktop
+    dst: /usr/share/applications/{{.Name}}.desktop
+    file_info:
+      mode: 0644
+{{- range .Icons}}
+  - src: {{$.Dir}}/icons/{{.}}
+    dst: /usr/share/icons/hicolor/{{.}}
+    file_info:
+      mode: 0644
+{{- end}}
+  - src: ./LICENSE
+    dst: /usr/share/licenses/{{.Name}}/LICENSE
+    file_info:
+      mode: 0644
+  - src: ./THIRD_PARTY_NOTICES
+    dst: /usr/share/licenses/{{.Name}}/THIRD_PARTY_NOTICES
+    file_info:
+      mode: 0644
+  # Debian Policy 12.5 wants the license at this path.
+  - src: ./LICENSE
+    dst: /usr/share/doc/{{.Name}}/copyright
+    packager: deb
+    file_info:
+      mode: 0644
+
+# The tray speaks D-Bus itself and needs no indicator library.
+depends:
+  - libgtk-3-0
+  - libwebkit2gtk-4.1-0
+recommends:
+  - xdg-utils
+
+overrides:
+  # Fedora and openSUSE name these packages differently, but both provide the sonames.
+  rpm:
+    depends:
+      - libgtk-3.so.0()(64bit)
+      - libwebkit2gtk-4.1.so.0()(64bit)
+  archlinux:
+    depends:
+      - gtk3
+      - webkit2gtk-4.1
+
+rpm:
+  buildhost: {{.Name}}-release
+  packager: "{{.Publisher}}"
+archlinux:
+  packager: "{{.Publisher}}"
+
+scripts:
+  postinstall: {{.Dir}}/linux/postinstall.sh
+  postremove: {{.Dir}}/linux/postremove.sh

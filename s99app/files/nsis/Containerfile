@@ -1,0 +1,9 @@
+# s99app/files/nsis/Containerfile
+FROM debian:13@sha256:fac46bff2e02f51425b6e33b0e1169f55dfb053d83511ca28aa50c09fd5ed7a4
+# A fixed Debian snapshot, so a rebuild installs the same versions. Its Release files are past their Valid-Until date;
+# apt still checks their signatures.
+RUN printf 'Types: deb\nURIs: http://snapshot.debian.org/archive/%s/20261118T020000Z\nSuites: %s\nComponents: main\nSigned-By: /usr/share/keyrings/debian-archive-keyring.pgp\n\n' \
+        debian 'trixie trixie-updates' debian-security trixie-security >/etc/apt/sources.list.d/debian.sources \
+    && apt-get -o Acquire::Check-Valid-Until=false update --error-on=any \
+    && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends nsis \
+    && rm -rf /var/lib/apt/lists/*
