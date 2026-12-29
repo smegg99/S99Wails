@@ -5,6 +5,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -116,27 +117,33 @@ func TestLoadConfigWithoutAppIcon(t *testing.T) {
 	}
 }
 
-func TestLoadConfigAppIconDefaultSize(t *testing.T) {
-	cfg, err := LoadConfig(writeConfig(t, validConfig+`appIcon: source: "app.svg"`))
+func TestLoadConfigAppIconDefaultSizes(t *testing.T) {
+	cfg, err := LoadConfig(writeConfig(t, validConfig+`appIcon: { source: "app.svg", name: "example-app" }`))
 	if err != nil {
 		t.Fatalf("LoadConfig: %v", err)
 	}
 	if cfg.AppIcon == nil || cfg.AppIcon.Source != "app.svg" {
 		t.Fatalf("AppIcon = %+v, want source app.svg", cfg.AppIcon)
 	}
-	if len(cfg.AppIcon.Sizes) != 1 || cfg.AppIcon.Sizes[0] != 256 {
-		t.Errorf("default app icon sizes = %v, want [256]", cfg.AppIcon.Sizes)
+	if !slices.Equal(cfg.AppIcon.Sizes, []int{256, 48}) {
+		t.Errorf("default app icon sizes = %v, want [256 48]", cfg.AppIcon.Sizes)
 	}
 }
 
-func TestLoadConfigRejectsEmptyAppIconSource(t *testing.T) {
-	if _, err := LoadConfig(writeConfig(t, validConfig+`appIcon: source: ""`)); err == nil {
-		t.Fatal("an app icon without a source should fail")
+func TestLoadConfigRejectsIncompleteAppIcon(t *testing.T) {
+	for _, icon := range []string{
+		`appIcon: { source: "", name: "example-app" }`,
+		`appIcon: source: "app.svg"`,
+		`appIcon: { source: "app.svg", name: "../example-app" }`,
+	} {
+		if _, err := LoadConfig(writeConfig(t, validConfig+icon)); err == nil {
+			t.Errorf("%s should fail", icon)
+		}
 	}
 }
 
 func TestLoadConfigRejectsEmptyAppIconSizes(t *testing.T) {
-	_, err := LoadConfig(writeConfig(t, validConfig+`appIcon: { source: "app.svg", sizes: [] }`))
+	_, err := LoadConfig(writeConfig(t, validConfig+`appIcon: { source: "app.svg", name: "example-app", sizes: [] }`))
 	if err == nil || !strings.Contains(err.Error(), "app icon") {
 		t.Fatalf("want an app icon sizes error, got %v", err)
 	}

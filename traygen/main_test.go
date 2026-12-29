@@ -60,7 +60,7 @@ func TestRunWritesAppIcon(t *testing.T) {
 	if _, err := run(context.Background(), filepath.Join("testdata", "appicon.cue"), out); err != nil {
 		t.Fatalf("run: %v", err)
 	}
-	for _, rel := range []string{"appicon/app-tray-app.png", "appicon/app-tray-app-16px.png"} {
+	for _, rel := range []string{"appicon/hicolor/scalable/apps/example-app.svg", "appicon/hicolor/64x64/apps/example-app.png", "appicon/hicolor/16x16/apps/example-app.png"} {
 		if _, err := os.Stat(filepath.Join(out, rel)); err != nil {
 			t.Errorf("missing %s: %v", rel, err)
 		}
@@ -72,7 +72,7 @@ func TestRunPrunesAppIcon(t *testing.T) {
 	if _, err := run(context.Background(), filepath.Join("testdata", "appicon.cue"), out); err != nil {
 		t.Fatal(err)
 	}
-	stale := filepath.Join(out, "appicon", "app-tray-app-99px.png")
+	stale := filepath.Join(out, "appicon", "stale.png")
 	if err := os.WriteFile(stale, []byte("x"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -117,7 +117,7 @@ themes: {
 	light: source: "logo-light.svg"
 }
 states: idle: {}
-appIcon: source: "appicon/icon.svg"
+appIcon: {source: "appicon/icon.svg", name: "example-app"}
 `
 	if err := os.WriteFile(config, []byte(cue), 0o644); err != nil {
 		t.Fatal(err)

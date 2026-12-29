@@ -29,8 +29,10 @@ package main
 #AppIcon: {
 	// source is relative to the config file, like the themes' sources.
 	source: string & !="" @go(Source)
-	// sizes in px; the first is embedded as AppIcon and gets the bare file name.
-	sizes: [...int & >0] | *[256] @go(Sizes,type=[]int)
+	// name is the installed icon's name: the menu entry's Icon= and the program's name.
+	name: =~"^[A-Za-z0-9][A-Za-z0-9._-]*$" @go(Name)
+	// sizes in px; the first is embedded as AppIcon.
+	sizes: [...int & >0] | *[256, 48] @go(Sizes,type=[]int)
 }
 
 #Theme: {

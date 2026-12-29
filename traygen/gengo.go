@@ -68,7 +68,7 @@ func GenerateGo(cfg *Config, outDir string) error {
 	if cfg.AppIcon != nil {
 		f.Comment(fmt.Sprintf("AppIcon is the application icon as a %dpx PNG.", cfg.AppIcon.Sizes[0]))
 		f.Comment("")
-		f.Comment("//go:embed " + appIconDir + "/" + appIconName(cfg.Prefix) + ".png")
+		f.Comment("//go:embed " + appIconDir + "/" + appIconFile(cfg.AppIcon.Name, cfg.AppIcon.Sizes[0]))
 		f.Var().Id("AppIcon").Index().Byte()
 	}
 

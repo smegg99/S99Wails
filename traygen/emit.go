@@ -166,24 +166,27 @@ func iconTheme(sizes []int) []byte {
 
 const appIconDir = "appicon"
 
-func appIconName(prefix string) string { return prefix + "-app" }
+// appIconFile is the icon's path in the hicolor theme packages install.
+func appIconFile(name string, size int) string {
+	return fmt.Sprintf("hicolor/%dx%d/apps/%s.png", size, size, name)
+}
 
-// WriteAppIcon renders the application artwork independently of tray profiles.
+// WriteAppIcon writes the application artwork as a hicolor theme: the source SVG and a PNG per size.
 func WriteAppIcon(cfg *Config, r *Renderer, srcDir, outDir string) error {
 	svg, err := os.ReadFile(filepath.Join(srcDir, cfg.AppIcon.Source))
 	if err != nil {
 		return fmt.Errorf("app icon: read source: %w", err)
 	}
-	for i, size := range cfg.AppIcon.Sizes {
-		suffix := ""
-		if i > 0 {
-			suffix = fmt.Sprintf("-%dpx", size)
-		}
+	name := cfg.AppIcon.Name
+	if err := writeFile(filepath.Join(outDir, appIconDir, "hicolor/scalable/apps", name+".svg"), svg); err != nil {
+		return err
+	}
+	for _, size := range cfg.AppIcon.Sizes {
 		data, err := r.PNG(svg, size)
 		if err != nil {
 			return fmt.Errorf("app icon: %w", err)
 		}
-		if err := writeFile(filepath.Join(outDir, appIconDir, appIconName(cfg.Prefix)+suffix+".png"), data); err != nil {
+		if err := writeFile(filepath.Join(outDir, appIconDir, appIconFile(name, size)), data); err != nil {
 			return err
 		}
 	}

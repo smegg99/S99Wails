@@ -98,7 +98,10 @@ type AppIcon struct {
 	// source is relative to the config file, like the themes' sources.
 	Source string `json:"source"`
 
-	// sizes in px; the first is embedded as AppIcon and gets the bare file name.
+	// name is the installed icon's name: the menu entry's Icon= and the program's name.
+	Name string `json:"name"`
+
+	// sizes in px; the first is embedded as AppIcon.
 	Sizes []int `json:"sizes"`
 }
 

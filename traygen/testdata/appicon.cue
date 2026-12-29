@@ -10,5 +10,6 @@ states: {
 }
 appIcon: {
 	source: "logo-dark.svg"
+	name:   "example-app"
 	sizes: [64, 16]
 }

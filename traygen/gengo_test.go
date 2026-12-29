@@ -130,7 +130,7 @@ func TestGenerateGoWithoutAppIcon(t *testing.T) {
 
 func TestGenerateGoAppIcon(t *testing.T) {
 	cfg := loadTestConfig(t)
-	cfg.AppIcon = &AppIcon{Source: "logo-dark.svg", Sizes: []int{256, 48}}
+	cfg.AppIcon = &AppIcon{Source: "logo-dark.svg", Name: "example-app", Sizes: []int{256, 48}}
 	out := t.TempDir()
 	if err := GenerateGo(cfg, out); err != nil {
 		t.Fatal(err)
@@ -141,7 +141,7 @@ func TestGenerateGoAppIcon(t *testing.T) {
 	}
 	src := string(data)
 	for _, want := range []string{
-		"//go:embed appicon/app-tray-app.png\nvar AppIcon []byte",
+		"//go:embed appicon/hicolor/256x256/apps/example-app.png\nvar AppIcon []byte",
 		"//go:embed dark light",
 	} {
 		if !strings.Contains(src, want) {

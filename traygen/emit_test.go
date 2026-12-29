@@ -142,7 +142,7 @@ func TestBuildVariantsSourcePrecedence(t *testing.T) {
 
 func TestWriteAppIcon(t *testing.T) {
 	cfg := loadTestConfig(t)
-	cfg.AppIcon = &AppIcon{Source: "logo-dark.svg", Sizes: []int{64, 16}}
+	cfg.AppIcon = &AppIcon{Source: "logo-dark.svg", Name: "example-app", Sizes: []int{64, 16}}
 	r, err := NewRenderer(context.Background())
 	if err != nil {
 		t.Fatal(err)
@@ -154,10 +154,16 @@ func TestWriteAppIcon(t *testing.T) {
 		t.Fatalf("WriteAppIcon: %v", err)
 	}
 
-	// The first size gets the bare name, the others -<N>px, as the tray's do.
+	source, err := os.ReadFile("testdata/logo-dark.svg")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if svg, err := os.ReadFile(filepath.Join(out, "appicon/hicolor/scalable/apps/example-app.svg")); err != nil || !bytes.Equal(svg, source) {
+		t.Errorf("the scalable icon is not the source SVG: %v", err)
+	}
 	for rel, want := range map[string]int{
-		"appicon/app-tray-app.png":      64,
-		"appicon/app-tray-app-16px.png": 16,
+		"appicon/hicolor/64x64/apps/example-app.png": 64,
+		"appicon/hicolor/16x16/apps/example-app.png": 16,
 	} {
 		data, err := os.ReadFile(filepath.Join(out, rel))
 		if err != nil {
@@ -175,7 +181,7 @@ func TestWriteAppIcon(t *testing.T) {
 
 func TestWriteAppIconMissingSource(t *testing.T) {
 	cfg := loadTestConfig(t)
-	cfg.AppIcon = &AppIcon{Source: "nope.svg", Sizes: []int{64}}
+	cfg.AppIcon = &AppIcon{Source: "nope.svg", Name: "example-app", Sizes: []int{64}}
 	r, err := NewRenderer(context.Background())
 	if err != nil {
 		t.Fatal(err)
