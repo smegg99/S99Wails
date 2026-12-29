@@ -20,10 +20,11 @@ shows the complete connections between these three libraries:
 | Boundary | Dependency | Code |
 | --- | --- | --- |
 | Go: `shell/update` | S99Base `release/ghreleases`, `release/mdlocale`, `release/version` | [latest.go](shell/update/latest.go), [notes.go](shell/update/notes.go), [memory.go](shell/update/memory.go) |
+| Go: `internal/jsonfile`, for the file stores of `shell/update` and `shell/windowstate` | S99Base `common/atomicfile` | [jsonfile.go](internal/jsonfile/jsonfile.go) |
 | Optional generated TypeScript | S99AB `@smegg99/s99ab/appearance` | [appearanceBridge.ts](frontendgen/integrations/s99ab/appearanceBridge.ts) |
 | Optional generated TypeScript | S99AB `@smegg99/s99ab/tabs` | [tabsBridge.ts](frontendgen/integrations/s99ab/tabsBridge.ts) |
 
-The root Go module requires S99Base v1.2.0 and Wails v3.1.0. It does not import
+The root Go module requires S99Base v1.3.0 and Wails v3.1.0. It does not import
 S99AB's Go module. Without `frontendgen --s99ab`, the emitted helpers have no
 S99AB dependency. With it, `bridgeDesktopAppearance` supplies OS appearance and
 `bridgeDesktopTabs` connects S99AB tabs to native workspace windows. The app
@@ -49,9 +50,13 @@ service; [S99Logger](https://github.com/smegg99/S99Logger) and
 - `platform/autostart`: launch on login, per user, no elevation. XDG `.desktop`,
   registry Run key, LaunchAgent.
 - `platform/env`: selectable WebKitGTK render paths (`auto`, `nogbm`, `shm`,
-  `legacy`), AppImage detection and opt-in X11 default for Plasma Wayland sessions.
+  `legacy`), AppImage detection, opt-in X11 default for Plasma Wayland sessions,
+  GPU detection, the language of GTK's file dialogs and WebView2's data folder.
+- `platform/console`: where a windowed program writes its help and its log. On
+  Windows, help goes to the console of the program that started it.
 - `locale`: go-i18n wrapper for native-side strings with plurals, template
-  data, language matching, and an OnChange hook. No Wails dependency. It loads
+  data, language matching, and an OnChange hook; `System` picks the user's
+  language, from Windows' display languages too. No Wails dependency. It loads
   the flat JSON `backend` target of [S99Locale](https://github.com/smegg99/S99Locale)
   (`loc build`), which also emits the vue-i18n frontend catalogue from the same
   source; `loc check` keeps the two in step.
@@ -60,9 +65,11 @@ service; [S99Logger](https://github.com/smegg99/S99Logger) and
   StatusNotifierItem over D-Bus, so the panel draws the SVG icon theme;
   Windows and macOS use the Wails tray.
 - `shell/window`: resize limits written onto `application.WebviewWindowOptions` in
-  one call. They bind on X11 and on Wayland.
+  one call. They bind on X11 and on Wayland. `GPUPolicy` turns compositing off
+  without a usable GPU, and `TitleBarTheme` follows the app's theme on Windows.
 - `shell/windows`: account-scoped native workspaces, acknowledged tab transfers,
-  close/quit barriers, geometry clamping, tab drags across windows on X11 and Wayland (on Wayland the window
+  close/quit barriers, geometry clamped to the screens and saved (`TrackPlace`),
+  tab drags across windows on X11 and Wayland (on Wayland the window
   under the release takes the tab), and page items carried into another window (`Carry`); on Windows and macOS
   the page tears a dragged tab off. The app supplies persistence and view payloads.
   See [USAGE](USAGE.md#native-workspaces).
@@ -73,6 +80,8 @@ service; [S99Logger](https://github.com/smegg99/S99Logger) and
 - `shell/crash`: a watcher copy of the program that opens the app's own
   frontend as an error screen when the app cannot start, crashes, stops
   responding or is killed. See [USAGE](USAGE.md#error-screen).
+- `shell/wailslog`: Wails' own log lines in s99logger, without binding arguments,
+  served files and the errors that the page already shows.
 - `shell/update`: desktop GitHub update checks and bundled release notes with persistent version choices.
 - `shell/windowstate`: window geometry persisted across runs behind a two-method
   Store interface.
@@ -133,7 +142,7 @@ The module pins upstream `wails/v3 v3.1.0`. On Linux, build with
 GPU setups.
 
 This module uses [S99Base](https://github.com/smegg99/S99Base) for GitHub releases,
-localized release notes and version comparison. It does not import S99AB's Go
+localized release notes, version comparison and whole-file writes. It does not import S99AB's Go
 module. The optional `frontendgen --s99ab` bridges connect generated composables
 to the S99AB Nuxt layer.
 
@@ -216,16 +225,18 @@ manager.SetIcons(trayicons.ForStatus(trayicons.StatusError))
 ```
 
 An optional `appIcon` block renders one more SVG as is, with no themes and
-no states, for the window and the taskbar. The first size is embedded as
-`AppIcon`; the others are written beside it as `<prefix>-app-<N>px.png`.
-Wails on Linux takes PNG bytes here, not SVG. `appicon/` under `--out` is
-generated and removed on every run, so keep the source elsewhere; traygen
-refuses a source inside it.
+no states, for the window, the taskbar and the packages. The first size is
+embedded as `AppIcon`; Wails on Linux takes PNG bytes here, not SVG.
+`appicon/hicolor` under `--out` holds the source SVG and every size under the
+paths Linux desktops look in, `scalable/apps/<name>.svg` and
+`<N>x<N>/apps/<name>.png`; `s99app` packages it as is. `appicon/` is removed on
+every run, so keep the source elsewhere; traygen refuses a source inside it.
 
 ```cue
 appIcon: {
     source: "app-icon.svg" // relative to trayicons.cue
-    sizes: [256]           // the default
+    name:   "example-app"  // the menu entry's Icon=
+    sizes: [256, 48]       // the default
 }
 ```
 
@@ -242,7 +253,20 @@ share with Go arrive in `names.ts`, generated from the Go constants.
 //go:generate go tool frontendgen --out ../frontend/app/composables/s99wails
 ```
 
-frontendgen, traygen and `cmd/s99webbench` are Cobra commands. Flags take two
+s99app: an app describes itself in one `app.cue` and gets its packages, installers,
+release and install tests from here, so it holds no packaging files of its own.
+See [USAGE.md](USAGE.md#building-and-releasing-an-app) for `app.cue`, the commands
+and the tools they need, and [`examples/s99app`](examples/s99app/app.cue) for a
+complete file. The packages are for Linux and Windows; there is no macOS build.
+
+```sh
+go tool s99app package             # per-user archive with an installer, in dist/
+go tool s99app install             # the same, installed for this user
+go tool s99app version 1.0.1       # set VERSION and the app's Go constants
+go tool s99app release --rehearsal # every package, from uncommitted changes too
+```
+
+frontendgen, traygen, s99app and `cmd/s99webbench` are Cobra commands. Flags take two
 dashes (`--out`, not `-out`). Each takes `--lang en|pl`; without it,
 `S99WAILS_LANG` and then the OS locale pick the language. Progress and errors
 go to stderr, help and JSON to stdout. Exit 0 means done, 1 failed work and 2
@@ -271,6 +295,7 @@ Linux. They require a display and the native development libraries above.
 | [`autostart`](./examples/autostart) | `.desktop` round-trip in a sandbox |
 | [`traygen`](./examples/traygen) | icons generated from CUE, read back |
 | [`frontendgen`](./examples/frontendgen) | Vue composables emitted into an app |
+| [`s99app`](./examples/s99app) | the `app.cue` of a packaged app |
 | [`tray`](./examples/tray) (gtk3) | tray menu, toggle, close-to-tray |
 | [`windowstate`](./examples/windowstate) (gtk3) | geometry across restarts |
 | [`themewatch`](./examples/themewatch) (gtk3) | theme service events |
@@ -284,7 +309,8 @@ Godoc examples with verified output live next to the packages
 
 `just check` runs `gofmt`, `go vet` and `go test` across all three modules
 (root, `traygen`, `examples`), the vitest suite for the emitted composables,
-eslint and tsc over the TypeScript assets, the VERSION drift check, and two
+eslint and tsc over the TypeScript assets, shfmt and shellcheck over the scripts
+in `s99app`, the VERSION drift check, and two
 regeneration diffs: `examples/frontendgen/gen` against `frontendgen/assets`,
 and `examples/traygen` against its SVGs and CUE. The frontendgen Go tests also
 fail when `frontendgen/assets/names.ts` no longer matches the Go constants.

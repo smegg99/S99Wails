@@ -24,15 +24,17 @@ go get -tool github.com/smegg99/s99wails/traygen/v2
 | `v2/platform/autostart` | launch on login, per user |
 | `v2/platform/notify` | native notification sender: Linux session bus, Windows toasts |
 | `v2/platform/env` | webview workarounds, call before the GUI starts |
+| `v2/platform/console` | help and log output of a windowed program |
 | `v2/platform/runtimestore` | per-user values cleared at logout: runtime directory on unix, volatile registry key on Windows |
-| `v2/locale` | native-side strings, plurals, language switching |
+| `v2/locale` | native-side strings, plurals, language switching, the user's language |
 | `v2/shell/tray` | theme-aware tray, rebuildable menus, close-to-tray |
-| `v2/shell/window` | resize limits |
+| `v2/shell/window` | resize limits, GPU policy, title bar theme |
 | `v2/shell/windowstate` | geometry across restarts |
 | `v2/shell/windows` | account-scoped windows whose tabs move between them |
 | `v2/shell/editkeys` | undo and redo keys reach the page on Linux |
 | `v2/shell/mousenav` | mouse back and forward buttons step through history |
 | `v2/shell/crash` | error screen for startup failures and crashes, drawn by the app's frontend |
+| `v2/shell/wailslog` | Wails' own log lines into s99logger |
 | `v2/services/browser` | open a URL in the real browser |
 | `v2/services/logger` | frontend logs into s99logger |
 | `v2/services/theme` | theme events to the frontend |
@@ -68,6 +70,43 @@ the native path alone. Set `AppImageRenderPath` when a packaged app requires a
 different default on unknown host GPU stacks. `PreferX11` is an explicit option,
 since it changes the available refresh rates and monitor scaling under Wayland.
 The result reports the selected path and its source for diagnostics.
+
+`env.SetDialogLanguage(code)` also goes before the application: GTK reads the
+language of its file dialogs once. Two webview options come ready:
+
+```go
+application.WindowsOptions{WebviewUserDataPath: env.WebviewData(dataDir)}
+application.WebviewWindowOptions{
+	Linux:   application.LinuxWindow{WebviewGpuPolicy: window.GPUPolicy()},
+	Windows: application.WindowsWindow{Theme: window.TitleBarTheme(theme)},
+}
+```
+
+`WebviewData` keeps WebView2's profile in the local data folder instead of the
+roaming one. `GPUPolicy` turns compositing off when the user can open no GPU
+device (`env.HasGPU`), where llvmpipe would redraw the whole window on each frame.
+
+## Console, language and Wails' log
+
+```go
+stdout, stderr := console.Output() // help and refusals
+language := locale.System("APP_LANG", supported, "en")
+sink := s99logger.NewConsoleSink(console.LogOutput())
+application.Options{Logger: slog.New(wailslog.Handler("wails_runtime", level))}
+```
+
+A windowed Windows build has no console. `Output` then writes to the console of
+the program that started it, and `LogOutput` drops the lines. `System` reads the
+app's own variable, then `LC_ALL`, `LC_MESSAGES` and `LANG`, or on Windows the
+user's display languages.
+
+`wailslog.Handler(id, level)` logs Wails' lines as event `id` on the default
+s99logger, with the text under `detail`. `level` is the app's own: Wails' warnings
+and errors pass, and its info lines only when the app logs debug. Wails' debug
+lines never pass, because they hold the arguments of every binding call, passwords
+included. A bound method's error counts as info, since the page gets it; an app that
+wants its unexpected errors in the log writes them in
+`application.Options.MarshalError`.
 
 ## Generators
 
@@ -204,6 +243,7 @@ failure event. `APIBase` and `HTTPClient` let tests use a local server.
 `DownloadURL` overrides the GitHub release page; an empty value uses that page.
 
 `Store` provides `Load() (Memory, bool, error)` and `Save(Memory) error`.
+`update.FileStore(path)` keeps the memory in one JSON file.
 `Memory.Ignored` is the version the user ignored, without its leading `v`;
 `Memory.Notes` is the last running version whose notes were handled. Storage
 is read lazily, so construct the service before opening the application store.
@@ -316,6 +356,57 @@ keeps the primary Linux size overview. `examples/traygen` includes two simple
 16px masters that override the Windows source. Never edit generated assets:
 regeneration removes stale theme directories and refuses sources inside them.
 
+## Building and releasing an app
+
+```sh
+go get -tool github.com/smegg99/s99wails/v2/s99app
+```
+
+`app.cue` in the app's repository holds the app's names and paths. [`schema.cue`](s99app/schema.cue)
+explains every field, and [`examples/s99app/app.cue`](examples/s99app/app.cue) sets all but the paths that have a
+default. `VERSION`, `LICENSE` and `CHANGELOG.md` stand beside it. `icons` is the directory traygen's `appIcon` writes.
+
+| Command | Does |
+| --- | --- |
+| `version [NEW] [--check]` | writes VERSION, name and title into the app's Go file as `version`, `appID` and `displayName` |
+| `node COMMAND` | runs a command with a Node.js that fits the frontend, from PATH or fnm, and pnpm at the pinned version |
+| `generated` | runs the app's generator twice in a copy of the tree and names every file that differs |
+| `package` | packs `bin/<name>` into `dist/` with `install.sh` and `uninstall.sh` for one user |
+| `install` | does the same and runs that installer |
+| `notices [--check]` | writes `THIRD_PARTY_NOTICES` from the Go modules and npm packages the program contains |
+| `release-notes` | fails when a language of `CHANGELOG.md` does not open with this version |
+| `release [--rehearsal] [TARGET...]` | builds and checks deb, rpm, Arch, archive and AppImage files and the Windows program and installer |
+| `install-test` | installs a release in containers of five distributions and starts the app in each |
+| `ui-check` | starts the app on a private X display and saves a capture |
+| `files --out DIR` | writes every rendered file and script, to read them |
+
+The commands read `app.cue` from the working directory, or the one `--config` names. A `justfile` then only names them:
+
+```just
+s99app := "go tool s99app"
+
+install: build
+    {{s99app}} install
+
+release *args: check
+    {{s99app}} release {{args}}
+```
+
+`release` refuses uncommitted changes, also in the repositories that `go.mod` or `package.json` take from a checkout.
+`--rehearsal` builds anyway, into `dist/rehearsal/`. It never tags, pushes or uploads.
+
+The app must build `bin/<name>` with its `build` command, and its go.mod must have the Wails CLI as a tool
+(`go get -tool github.com/wailsapp/wails/v3/cmd/wails3`). The commands run on Linux:
+
+- `package` and `install`: `tar`, `zstd`, `sha256sum`.
+- `notices`: `python3` and the frontend's installed packages.
+- `release`: also `docker`, `git`, `curl`, `7z`, `bsdtar`, `unsquashfs` and `desktop-file-validate`.
+- `install-test`: `docker` and `python3`.
+- `ui-check`: `Xvfb`, `xdotool`, ImageMagick and `dbus-run-session`.
+
+`install-test`, and `ui-check --stub`, need `windowTest` in `app.cue`: a small Go server the app's window can connect to.
+[s99app/README.md](s99app/README.md) describes the release, the install tests and the window tests.
+
 ## Local development
 
 Point at checkouts in your app, never in a release:
@@ -415,7 +506,15 @@ After creating the Wails app:
 - `windows.SetOwner` switches the account.
 - `windows.RegistryOf` returns the window set for tray focus, show and hide.
 - `windows.PlaceWindow` clamps saved or torn-off geometry to the available
-  monitors and the minimum size.
+  monitors and the minimum size, and returns where it put the window.
+- `windows.TrackPlace` does that when a window is first shown, at the geometry
+  given or where the window opened, and from then on saves its place through a
+  `windowstate.Store`. A place from before the fit is never saved. Call it in the
+  factory; the function it returns belongs in the cleanup given to `Register`.
+- `windows.MonitorOf` names the screen nearest a window's rectangle without asking
+  the window, so a store can add it to a saved place, also in the last save.
+- `Registry.AnyFocused` reports whether a registered window has the focus, from
+  the windows' focus events. It never waits on the main thread.
 - The bound `WindowService.Front()` names the window that has the keyboard
   focus, or `""` when none has it; only a window whose page called `Ready`
   counts. Go answers because Wails' runtime `Window.Get(name)` acts on the
