@@ -139,11 +139,19 @@ func (s nativeSurface) Emit(name string, data any) {
 }
 func (s nativeSurface) Close() { s.win.Close() }
 
-// Register installs the close handshake before the window is first shown.
+// Register installs the close handshake before the window is first shown, and follows its focus for AnyFocused.
 func Register(s *Service, win *application.WebviewWindow, stop func()) {
 	_ = s.registry.Add(nativeSurface{win})
+	follow := func(*application.WindowEvent) { s.registry.focus.follow(win.Name(), win.IsFocused) }
+	win.OnWindowEvent(events.Common.WindowFocus, follow)
+	win.OnWindowEvent(events.Common.WindowLostFocus, follow)
 	s.mu.Lock()
-	s.native[win.Name()], s.stopping[win.Name()] = win, stop
+	s.native[win.Name()], s.stopping[win.Name()] = win, func() {
+		if stop != nil {
+			stop()
+		}
+		s.registry.focus.forget(win.Name())
+	}
 	s.approved[win.Name()] = false
 	s.mu.Unlock()
 	win.RegisterHook(events.Common.WindowClosing, func(event *application.WindowEvent) {

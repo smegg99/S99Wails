@@ -64,9 +64,12 @@ type Registry struct {
 	made    uint64
 	// waiting, set by NewService, reports a quit that waits on the pages; hiding then shows every window instead, so a page's question stays in sight.
 	waiting func() bool
+	focus   focus
 }
 
-func New() *Registry { return &Registry{entries: map[string]*entry{}, offers: map[string]Offer{}} }
+func New() *Registry {
+	return &Registry{entries: map[string]*entry{}, offers: map[string]Offer{}, focus: focus{windows: map[string]bool{}}}
+}
 
 // Name produces an unguessable native name, independent of a tab's display label.
 func Name() string { return "tab-" + token() }
@@ -294,14 +297,9 @@ func (r *Registry) Front() string {
 	return ""
 }
 
-func (r *Registry) AnyFocused() bool {
-	for _, s := range r.surfaces() {
-		if s.Focused() {
-			return true
-		}
-	}
-	return false
-}
+// AnyFocused reports whether a window given to Register has the keyboard focus. It answers from their focus events and never waits on a window.
+func (r *Registry) AnyFocused() bool { return r.focus.any.Load() }
+
 func (r *Registry) ShowAll() {
 	for _, s := range r.surfaces() {
 		s.Show()
