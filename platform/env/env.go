@@ -1,6 +1,6 @@
 // platform/env/env.go
 
-// Package env sets process-environment workarounds before the Wails GUI initializes.
+// Package env prepares the process for the platform's webview, before the Wails GUI initializes.
 package env
 
 import (
