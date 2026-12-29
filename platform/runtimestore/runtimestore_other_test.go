@@ -22,20 +22,36 @@ func runtimeDir(t *testing.T) string {
 
 func TestAValueSurvivesAReopen(t *testing.T) {
 	dir := runtimeDir(t)
-	store, err := OpenIn(dir, "goptivum-desktop")
+	store, err := OpenIn(dir, "app")
 	if err != nil {
 		t.Fatalf("open: %v", err)
 	}
 	if err := store.Set("session:http://127.0.0.1:8833", "token"); err != nil {
 		t.Fatalf("set: %v", err)
 	}
-	again, err := OpenIn(dir, "goptivum-desktop")
+	again, err := OpenIn(dir, "app")
 	if err != nil {
 		t.Fatalf("reopen: %v", err)
 	}
 	got, err := again.Get("session:http://127.0.0.1:8833")
 	if err != nil || got != "token" {
 		t.Fatalf("get = %q, %v; want token", got, err)
+	}
+}
+
+func TestOpenUsesTheSessionsRuntimeDirectory(t *testing.T) {
+	dir := runtimeDir(t)
+	t.Setenv("XDG_RUNTIME_DIR", dir)
+	store, err := Open("app")
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	if want := filepath.Join(dir, "app"); store.Dir() != want {
+		t.Errorf("dir = %q, want %q", store.Dir(), want)
+	}
+	t.Setenv("XDG_RUNTIME_DIR", "")
+	if _, err := Open("app"); !errors.Is(err, ErrUnavailable) {
+		t.Errorf("without a runtime directory: err = %v, want ErrUnavailable", err)
 	}
 }
 
