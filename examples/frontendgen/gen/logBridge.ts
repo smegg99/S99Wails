@@ -17,6 +17,7 @@ export function installFrontendLogBridge(sink: FrontendLogSink, messages: { erro
   if (!isWails()) return () => {}
 
   const onError = (event: ErrorEvent) => {
+    if (resizeAgain.test(event.message)) return
     void sink.LogError(messages.error, {
       detail: event.message,
       source: event.filename,
@@ -43,6 +44,9 @@ export function installFrontendLogBridge(sink: FrontendLogSink, messages: { erro
     window.removeEventListener('unhandledrejection', onRejection)
   }
 }
+
+// A resize observer changed a size that it or another one watches. The browser calls it again in the next frame.
+const resizeAgain = /^ResizeObserver loop /
 
 /** A cancelled binding call whose late rejection the runtime still reports. */
 function cancelledByCaller(reason: unknown): boolean {
